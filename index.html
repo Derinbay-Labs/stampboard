@@ -237,7 +237,7 @@ h1 { margin: 0; font-weight: 700; font-stretch: 72%; font-size: 40px; line-heigh
 .l-empty strong { color: var(--ink); font-weight: 700; font-stretch: 80%; font-size: 22px; }
 .l-empty span { max-width: 42ch; }
 
-.foot { flex: none; align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--muted); font-size: 12px; }
+.foot { flex: none; margin-top: auto; align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--muted); font-size: 12px; }
 .foot span { background: var(--paper); }
 .foot .credit { order: 2; }
 .foot a { color: inherit; text-underline-offset: 2px; }
@@ -245,7 +245,7 @@ h1 { margin: 0; font-weight: 700; font-stretch: 72%; font-size: 40px; line-heigh
 
 /* Narrow windows: the page scrolls and columns stack */
 @media (max-width: 1280px), (max-height: 760px) {
-  .app { height: auto; min-height: 100vh; }
+  .app { height: auto; min-height: 100vh; min-height: 100dvh; }
   .ledgers { flex: none; }
   .board { max-height: none; }
   .ledger { max-height: 75vh; }

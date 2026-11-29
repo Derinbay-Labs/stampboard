@@ -53,7 +53,55 @@ async function fits(page, label) {
   if (open('agents') && state.hasEntry) assert.ok(m.agents.h >= 103.5, `${label}: agents floor ${m.agents.h}`);
   if (open('pr') || open('is')) assert.ok(m.row.h >= m.lf + 149.5, `${label}: ledger row floor ${m.row.h}`);
   if (open('pr') && open('is')) { assert.ok(m.pr.w >= 559.5, `${label}: pr width ${m.pr.w}`); assert.ok(m.is.w >= 479.5, `${label}: is width ${m.is.w}`); }
+  await footAtBottom(page, label);
   return m;
+}
+
+// The footer (issue #85): on a page shorter than the viewport it sits on the viewport's bottom edge, less the page's
+// own bottom padding; on a taller page it follows the last section and overlaps nothing.
+const footer = (page) => page.evaluate(() => {
+  const f = document.querySelector('.foot').getBoundingClientRect();
+  const last = [...document.querySelectorAll('.app > :is(.board, .ag, .ledgers)')].filter((e) => !e.hidden).at(-1).getBoundingClientRect();
+  return { top: f.top + scrollY, bottom: f.bottom + scrollY, lastBottom: last.bottom + scrollY, pad: parseFloat(getComputedStyle(document.querySelector('.app')).paddingBottom), ih: innerHeight, sh: document.documentElement.scrollHeight };
+});
+async function footAtBottom(page, label) {
+  const f = await footer(page);
+  assert.ok(f.top >= f.lastBottom, `${label}: the footer overlaps the last section (${f.top} < ${f.lastBottom})`);
+  if (f.sh <= f.ih) near(f.bottom + f.pad, f.ih, 0.5, `${label}: footer bottom at the viewport bottom`);
+  else near(f.bottom + f.pad, f.sh, 0.5, `${label}: footer at the end of a taller page`);
+}
+
+// Short and tall pages on a tall desktop window and the 360px phone width: fold sections and trim the lists until
+// the content is shorter than the viewport, and check the footer before and after.
+async function footRun(width, height, scheme, lang = 'en') {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+  const page = await ctx.newPage();
+  const tag = `footer ${width}x${height} ${scheme} ${lang}`;
+  try {
+    await page.goto(`http://localhost:${port}/?lang=${lang}`);
+    await page.waitForSelector('#prList .entry');
+    await page.waitForTimeout(300);
+    await footAtBottom(page, `${tag} default`);
+    for (const k of ['is', 'board', 'agents']) {
+      await press(page, k, 'fold');
+      await page.waitForTimeout(100);
+      await footAtBottom(page, `${tag} fold ${k}`);
+    }
+    await page.evaluate(() => document.querySelectorAll('#prList .entry').forEach((e, i) => i && e.remove()));
+    await page.waitForTimeout(100);
+    const f = await footer(page);
+    assert.ok(f.sh <= f.ih, `${tag}: the trimmed page is short`);
+    await footAtBottom(page, `${tag} short`);
+    await page.click('#resetLayout');
+    await page.waitForTimeout(100);
+    await footAtBottom(page, `${tag} reset`);
+    console.log(`ok   ${tag}`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${tag}: ${err.message}`);
+  } finally {
+    await ctx.close();
+  }
 }
 const press = (page, key, act) => page.click(`[data-rz="${key}"] .rz-${act === "enlarge" ? "enl" : act}`);
 const area = (s) => s.w * s.h;
@@ -752,6 +800,8 @@ try {
   }
   for (const [w, h] of [[1920, 1080], [1633, 930]]) for (const scheme of ['light', 'dark']) await run(w, h, scheme);
   await run(1633, 930, 'light', 'tr');
+  for (const [w, h] of [[2000, 1600], [360, 800]]) for (const scheme of ['light', 'dark', 'no-preference']) await footRun(w, h, scheme);
+  await footRun(360, 800, 'light', 'tr');
   for (const [w, h] of [[1920, 1080], [1633, 930]]) for (const scheme of ['light', 'dark']) await notesRun(w, h, scheme);
   await notesRun(1633, 930, 'light', 'tr');
   await notesLimit(1920, 1080);
