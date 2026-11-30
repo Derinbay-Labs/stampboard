@@ -953,6 +953,26 @@ async function labelRun(width, height, scheme, lang = 'en') {
     await page.keyboard.press('Escape');
     await checkHead('after the refreshes');
 
+    // 6b: a selected repo that vanishes clears silently, in the same render as the count and rows
+    await repoChip('api').click();
+    assert.equal(await rows(), 2);
+    await page.route('**/api/runs*', async (route) => {
+      const res = await route.fetch();
+      const j = await res.json();
+      j.work.issues = j.work.issues.filter((i) => !i.repo.endsWith('/api'));
+      j.work.issueTotal = j.work.issues.length;
+      await route.fulfill({ response: res, json: j });
+    });
+    await page.evaluate(() => document.querySelector('#refresh').click());
+    await page.waitForFunction(() => !document.querySelector('#isRepos').dataset.drawn.includes('/api"'));
+    const left = await page.evaluate(() => document.querySelectorAll('#isList li:not(.more)').length);
+    assert.ok(left > 0, 'the vanished repo filter is cleared before the rows are drawn');
+    assert.equal(await page.locator('#isList .l-empty').count(), 0);
+    assert.equal((await count()).text, String(left), 'the count is unfiltered, without shown / total');
+    await page.unroute('**/api/runs*');
+    await page.evaluate(() => document.querySelector('#refresh').click());
+    await page.waitForFunction(() => document.querySelector('#isRepos .chip[data-v$="/api"]'));
+
     // 8: with Agents hidden and room below, it opens downward
     if (height <= 930) {
       // (at 1633x930 even then only 222px lie below the chip and the 6 options need 232, so the window gets taller)

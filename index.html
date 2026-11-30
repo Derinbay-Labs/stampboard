@@ -1075,24 +1075,6 @@ body.placing, body.placing * { cursor: crosshair !important; }
     const noData = !w.updatedAt;
     const prs = w.prs, issues = w.issues;
     $('#prCount').textContent = noData ? '' : num.format(w.prTotal);
-    const shownIssues = filterIssues(issues, lfilter.is, lfilter.labels);
-    const isFiltered = !!(lfilter.is || lfilter.labels.size);
-    lastShown = shownIssues.length;
-    $('#isCount').innerHTML = noData ? '' : isFiltered
-      ? `<span aria-hidden="true">${num.format(shownIssues.length)}<span class="l-of"> / ${num.format(w.issueTotal)}</span></span><span class="sr">${esc(L.shownOf(num.format(shownIssues.length), num.format(w.issueTotal)))}</span>`
-      : num.format(w.issueTotal);
-
-    const count = (list, f) => list.filter(f).length;
-    $('#prNote').innerHTML = ['ci', 'changes', 'approved']
-      .map((k) => [k, count(prs, (p) => p.seal === k)])
-      .filter(([, n]) => n)
-      .map(([k, n]) => (k === 'approved' ? esc(L.prNote[k](n)) : `<b>${esc(L.prNote[k](n))}</b>`))
-      .join(', ');
-    const sealed = new Map();
-    for (const i of issues) if (i.seal) sealed.set(i.seal, (sealed.get(i.seal) || 0) + 1);
-    const bugs = count(issues, (i) => i.labels.some((l) => l.toLowerCase() === 'bug'));
-    $('#isNote').innerHTML = [...[...sealed].map(([s, n]) => `<b>${n} ${esc(labelSeal(s).toLocaleLowerCase(LOCALE))}</b>`), bugs && esc(L.bugs(bugs))].filter(Boolean).join(', ');
-
     // Repo chips per ledger: shown with two or more repos; a repo that vanishes clears its filter
     const showChips = !w.loading && !noData;
     const ledgerChips = (kind, list, host) => {
@@ -1111,6 +1093,24 @@ body.placing, body.placing * { cursor: crosshair !important; }
     };
     ledgerChips('pr', prs, '#prFilters');
     const reposOn = ledgerChips('is', issues, '#isRepos');
+    const shownIssues = filterIssues(issues, lfilter.is, lfilter.labels);
+    const isFiltered = !!(lfilter.is || lfilter.labels.size);
+    lastShown = shownIssues.length;
+    $('#isCount').innerHTML = noData ? '' : isFiltered
+      ? `<span aria-hidden="true">${num.format(shownIssues.length)}<span class="l-of"> / ${num.format(w.issueTotal)}</span></span><span class="sr">${esc(L.shownOf(num.format(shownIssues.length), num.format(w.issueTotal)))}</span>`
+      : num.format(w.issueTotal);
+
+    const count = (list, f) => list.filter(f).length;
+    $('#prNote').innerHTML = ['ci', 'changes', 'approved']
+      .map((k) => [k, count(prs, (p) => p.seal === k)])
+      .filter(([, n]) => n)
+      .map(([k, n]) => (k === 'approved' ? esc(L.prNote[k](n)) : `<b>${esc(L.prNote[k](n))}</b>`))
+      .join(', ');
+    const sealed = new Map();
+    for (const i of issues) if (i.seal) sealed.set(i.seal, (sealed.get(i.seal) || 0) + 1);
+    const bugs = count(issues, (i) => i.labels.some((l) => l.toLowerCase() === 'bug'));
+    $('#isNote').innerHTML = [...[...sealed].map(([s, n]) => `<b>${n} ${esc(labelSeal(s).toLocaleLowerCase(LOCALE))}</b>`), bugs && esc(L.bugs(bugs))].filter(Boolean).join(', ');
+
     const labelsOn = showChips && issues.length > 0 && (lfilter.labels.size > 0 || labelCounts(issues, LOCALE).length > 0);
     $('#isFilters').hidden = !(showChips && issues.length > 0 && (reposOn || labelsOn));
     $('#isLabels').hidden = !labelsOn;
