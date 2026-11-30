@@ -793,6 +793,185 @@ async function notesTwoPages() {
   }
 }
 
+// The Issues label filter (docs/design/issue-label-filter.md section 11): the picker, any-of with the repo chips, keyboard,
+// the one-minute refresh, a label that vanishes, the head height and the popup's side. The fixture is demo.mjs's 11 issues.
+async function labelRun(width, height, scheme, lang = 'en') {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+  const page = await ctx.newPage();
+  const tag = `labels ${width}x${height} ${scheme} ${lang}`;
+  const T = lang === 'tr'
+    ? { all: 'Tümü', of: (n, t) => `${t} issue'dan ${n} tanesi gösteriliyor`, noMatchApi: 'api içinde seçili etiketlerden birini taşıyan yüklü issue yok.' }
+    : { all: 'All', of: (n, t) => `${n} of ${t} shown`, noMatchApi: 'No loaded issue in api has any of the selected labels.' };
+  const btn = '#isLabelBtn', list = '#isLabelList';
+  const head = () => page.evaluate(() => { const b = document.querySelector('.ledger.is .l-head').getBoundingClientRect(); return { h: b.height, w: document.querySelector('.ledger.is').getBoundingClientRect().width }; });
+  const rows = () => page.locator('#isList .entry').count();
+  const count = () => page.evaluate(() => ({ text: (document.querySelector('#isCount > span[aria-hidden]') || document.querySelector('#isCount')).textContent.replace(/\s+/g, ' ').trim(), sr: document.querySelector('#isCount .sr') ? document.querySelector('#isCount .sr').textContent : null }));
+  const opt = (label) => page.locator(`${list} [data-label="${label}"]`);
+  const selected = () => page.evaluate(() => [...document.querySelectorAll('#isLabelList [aria-selected="true"]')].map((o) => o.dataset.label));
+  const focusId = () => page.evaluate(() => document.activeElement.id);
+  const open = async () => { if ((await page.getAttribute(btn, 'aria-expanded')) !== 'true') await page.click(btn); await page.waitForFunction(() => document.activeElement.id === 'isLabelList'); };
+  const checkHead = async (what) => {
+    const h = await head();
+    near(h.h, 90.5, 0.5, `${tag}: Issues head ${what}`);
+    near(h.w, base.w, 0.5, `${tag}: Issues width ${what}`);
+    const s = await sizes(page);
+    assert.equal(s.scroll.sh, s.scroll.ih, `${tag}: scrollHeight ${what}`);
+    assert.equal(s.scroll.sw, s.scroll.iw, `${tag}: scrollWidth ${what}`);
+  };
+  let base;
+  try {
+    await page.goto(`http://localhost:${port}/?lang=${lang}`);
+    await page.waitForSelector('#isList .entry');
+    await page.waitForTimeout(300);
+    base = await head();
+    await checkHead('closed');
+    const note = await page.textContent('#isNote');
+
+    // 1: the chip, the list in count order, every option explicit false
+    assert.equal(await page.isVisible('#isLabels'), true);
+    assert.equal((await page.textContent(`${btn} .lbl-sum`)).trim(), T.all);
+    assert.equal(await page.isHidden('#isLabelClear'), true);
+    await page.click(btn);
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'true');
+    assert.equal(await focusId(), 'isLabelList', 'opening by pointer moves focus to the list');
+    const listed = await page.$$eval(`${list} [role="option"]`, (os) => os.map((o) => `${o.dataset.label} ${o.querySelector('b').textContent}`));
+    assert.deepEqual(listed, ['bug 4', 'enhancement 3', 'design 2', 'decision 1', 'documentation 1', 'security 1']);
+    assert.deepEqual(await page.$$eval(`${list} [role="option"]`, (os) => os.map((o) => o.getAttribute('aria-selected'))), Array(6).fill('false'));
+    await checkHead('popup open');
+    // 8: with Agents showing at 1633x930 the popup opens upward, inside the viewport
+    const place = await page.evaluate(() => { const p = document.querySelector('#isLabelPop').getBoundingClientRect(), b = document.querySelector('#isLabelBtn').getBoundingClientRect(); return { pt: p.top, pb: p.bottom, pl: p.left, pr: p.right, bt: b.top, bb: b.bottom, ih: innerHeight, iw: innerWidth }; });
+    assert.ok(place.pt >= 0 && place.pb <= place.ih && place.pl >= 0 && place.pr <= place.iw, `${tag}: the popup is inside the viewport ${JSON.stringify(place)}`);
+    if (height <= 930) assert.ok(place.pb <= place.bt, `${tag}: the popup opens upward ${JSON.stringify(place)}`);
+
+    // 2: bug + design is any-of: 5 issues
+    await opt('bug').click();
+    await opt('design').click();
+    assert.deepEqual(await selected(), ['bug', 'design']);
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'true', 'a tick keeps the list open');
+    assert.equal(await rows(), 5);
+    const c = await count();
+    assert.equal(c.text, '5 / 11');
+    assert.equal(c.sr, T.of(5, 11));
+    assert.equal(await page.textContent('#isNote'), note, 'the summary stays unfiltered');
+    await checkHead('popup open with a selection');
+
+    // 3: closed, the chip names the selection; the x clears
+    await page.keyboard.press('Escape');
+    assert.equal(await focusId(), 'isLabelBtn');
+    assert.equal((await page.textContent(`${btn} .lbl-sum`)).trim(), 'bug, design');
+    assert.equal(await page.evaluate(() => document.querySelector('#isLabelBtn').classList.contains('on')), true);
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'false');
+    assert.equal(await page.isVisible('#isLabelClear'), true);
+    await checkHead('closed with a selection');
+    await page.click('#isLabelClear');
+    assert.equal(await rows(), 11);
+    assert.equal((await count()).text, '11');
+    assert.equal(await page.isHidden('#isLabelClear'), true);
+    assert.equal(await focusId(), 'isLabelBtn');
+
+    // 4: the repo chips combine with AND
+    const repoChip = (r) => page.locator(`#isRepos .chip[data-v$="/${r}"]`);
+    await repoChip('web').click();
+    assert.equal((await count()).text, '2 / 11', 'a repo alone also shows shown / total');
+    await open(); await opt('bug').click(); await opt('design').click();
+    assert.equal(await rows(), 2);
+    assert.equal((await count()).text, '2 / 11');
+    await opt('design').click();
+    assert.equal(await rows(), 1, 'web plus bug alone');
+    await page.keyboard.press('Escape');
+    await repoChip('web').click(); // off again
+    await repoChip('api').click();
+    assert.equal(await rows(), 0);
+    assert.equal(await page.textContent('#isList .l-empty span'), T.noMatchApi);
+    assert.equal((await count()).text, '0 / 11');
+    await page.click('#isList [data-clear-labels]');
+    assert.equal(await repoChip('api').getAttribute('aria-pressed'), 'true', 'Clear labels keeps the repo');
+    assert.equal(await rows(), 2);
+    assert.equal((await count()).text, '2 / 11');
+    assert.equal(await focusId(), 'isLabelBtn');
+    await repoChip('api').click();
+
+    // 5: keyboard only
+    await page.focus('[data-rz="is"] .rz-fold');
+    await page.keyboard.press('Tab');
+    assert.equal(await focusId(), 'isLabelBtn', 'Tab reaches the chip');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'true');
+    assert.equal(await focusId(), 'isLabelList');
+    assert.equal(await page.getAttribute(list, 'aria-activedescendant'), 'isLbl-0');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press(' ');
+    assert.deepEqual(await selected(), ['enhancement']);
+    assert.equal(await page.getAttribute(list, 'aria-activedescendant'), 'isLbl-1');
+    await page.keyboard.type('sec'); // type-ahead
+    assert.equal(await page.getAttribute(list, 'aria-activedescendant'), 'isLbl-5');
+    await page.keyboard.press('Home');
+    assert.equal(await page.getAttribute(list, 'aria-activedescendant'), 'isLbl-0');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'false');
+    assert.equal(await focusId(), 'isLabelBtn', 'Escape returns focus to the chip');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'true');
+    assert.equal(await page.getAttribute(list, 'aria-activedescendant'), 'isLbl-1', 'the first selected option is active');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'false', 'Tab from the open list closes it');
+    assert.equal(await focusId(), 'isLabelClear');
+    await page.keyboard.press('Enter');
+    assert.equal(await rows(), 11);
+    assert.equal(await focusId(), 'isLabelBtn');
+
+    // 6: the selection survives a refresh; a vanished label stays, last, with count 0
+    await open(); await opt('bug').click(); await opt('design').click();
+    const before = await page.getAttribute(list, 'data-drawn');
+    await page.evaluate(() => document.querySelector('#refresh').click()); // no pointer: a poll while the popup is open
+    await page.waitForTimeout(400);
+    assert.deepEqual(await selected(), ['bug', 'design']);
+    assert.equal((await page.getAttribute(list, 'data-drawn')).replace(/ active/g, ''), before.replace(/ active/g, ''), 'the list is unchanged by a refresh');
+    assert.equal(await page.getAttribute(btn, 'aria-expanded'), 'true', 'a refresh leaves the popup open');
+    await page.route('**/api/runs*', async (route) => {
+      const res = await route.fetch();
+      const j = await res.json();
+      j.work.issues = j.work.issues.filter((i) => !i.labels.includes('design'));
+      j.work.issueTotal = j.work.issues.length;
+      await route.fulfill({ response: res, json: j });
+    });
+    await page.evaluate(() => document.querySelector('#refresh').click()); // no pointer: a poll while the popup is open
+    await page.waitForFunction(() => document.querySelector('#isLabelList .gone'));
+    assert.equal(await page.$$eval(`${list} [role="option"]`, (os) => os.at(-1).dataset.label), 'design');
+    assert.equal(await page.locator(`${list} .gone b`).textContent(), '0');
+    assert.deepEqual(await selected(), ['bug', 'design']);
+    assert.equal((await page.textContent(`${btn} .lbl-sum`)).trim(), 'bug, design');
+    assert.equal(await rows(), 3);
+    await opt('bug').click(); // only the vanished label left: the honest empty result
+    assert.equal(await rows(), 0);
+    assert.equal(await page.locator('#isList [data-clear-labels]').count(), 1);
+    await page.unroute('**/api/runs*');
+    await page.evaluate(() => document.querySelector('#refresh').click()); // no pointer: a poll while the popup is open
+    await page.waitForFunction(() => !document.querySelector('#isLabelList .gone'));
+    assert.deepEqual(await selected(), ['design'], 'it returns as a normal option, still ticked');
+    await opt('design').click();
+    await page.keyboard.press('Escape');
+    await checkHead('after the refreshes');
+
+    // 8: with Agents hidden and room below, it opens downward
+    if (height <= 930) {
+      // (at 1633x930 even then only 222px lie below the chip and the 6 options need 232, so the window gets taller)
+      await page.evaluate(() => { document.querySelector('#agents').hidden = true; });
+      await page.setViewportSize({ width, height: 1100 });
+      await page.waitForTimeout(200);
+      await page.click(btn);
+      const down = await page.evaluate(() => { const p = document.querySelector('#isLabelPop').getBoundingClientRect(), b = document.querySelector('#isLabelBtn').getBoundingClientRect(); return { ok: p.top >= b.bottom, pb: p.bottom, ih: innerHeight }; });
+      assert.ok(down.ok && down.pb <= down.ih, `${tag}: with Agents hidden it opens downward ${JSON.stringify(down)}`);
+    }
+    console.log(`ok   ${tag}`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${tag}: ${err.message}`);
+  } finally {
+    await ctx.close();
+  }
+}
+
 try {
   for (let n = 0; n < 50; n++) {
     try { if ((await fetch(`http://localhost:${port}/`)).ok) break; } catch { /* not up yet */ }
@@ -800,6 +979,9 @@ try {
   }
   for (const [w, h] of [[1920, 1080], [1633, 930]]) for (const scheme of ['light', 'dark']) await run(w, h, scheme);
   await run(1633, 930, 'light', 'tr');
+  for (const [w, h] of [[1920, 1080], [1633, 930]]) for (const scheme of ['light', 'dark']) await labelRun(w, h, scheme);
+  await labelRun(1633, 930, 'light', 'tr');
+  await labelRun(1633, 930, 'dark', 'tr');
   for (const [w, h] of [[2000, 1600], [360, 800]]) for (const scheme of ['light', 'dark', 'no-preference']) await footRun(w, h, scheme);
   await footRun(360, 800, 'light', 'tr');
   for (const [w, h] of [[1920, 1080], [1633, 930]]) for (const scheme of ['light', 'dark']) await notesRun(w, h, scheme);

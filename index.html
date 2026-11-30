@@ -168,6 +168,41 @@ h1 { margin: 0; font-weight: 700; font-stretch: 72%; font-size: 40px; line-heigh
 .l-filters .chip:hover { background: var(--sheet-hover); border-color: var(--muted); }
 .l-filters .chip[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
 .l-filters .chip[aria-pressed="true"] b { color: var(--sheet); }
+.l-filters.is-filters { overflow: visible; } /* the scroll box moves to .l-repos */
+.lbl { display: flex; align-items: center; gap: 6px; flex: none; }
+.lbl[hidden] { display: none; }
+.lbl-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; }
+.lbl-btn .lbl-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.l-filters .lbl-btn.on, .l-filters .lbl-btn.on:hover { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.l-filters .lbl-clear { display: inline-flex; padding: 5px 6px; line-height: 0; color: var(--muted); }
+.l-filters .lbl-clear:hover { color: var(--ink); }
+.lbl-clear[hidden] { display: none; }
+.lbl-sep { flex: none; width: 1px; height: 16px; background: var(--rule); margin: 0 4px; }
+.lbl[hidden] + .lbl-sep, .lbl-sep:has(+ .l-repos[hidden]) { display: none; }
+.l-repos { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; contain: inline-size;
+  overflow-x: auto; scrollbar-width: none; padding: 4px; margin: -4px; } /* the focus ring stays inside */
+.l-repos[hidden] { display: none; }
+.lbl-pop { position: fixed; z-index: 90; width: 264px; max-width: calc(100vw - 24px); padding: 6px;
+  display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet);
+  color: var(--ink); box-shadow: 0 12px 28px -8px rgba(0, 0, 0, .45); font: 400 13px/1.3 Archivo, system-ui, sans-serif; }
+.lbl-pop[hidden] { display: none; }
+.lbl-hint { margin: 2px 6px 6px; font-size: 12px; color: var(--muted); }
+.lbl-list { overflow-y: auto; min-height: 0; }
+.lbl-list:focus-visible { outline: none; } /* the active option carries the ring */
+.lbl-opt { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+  min-height: 30px; padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+.lbl-opt:hover { background: var(--rule-soft); }
+.lbl-list:focus-visible .lbl-opt.active { background: var(--rule-soft); outline: 2px solid var(--focus); outline-offset: -2px; }
+.lbl-box { width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 2px; display: grid; place-items: center; color: var(--sheet); }
+.lbl-box svg { visibility: hidden; }
+.lbl-opt[aria-selected="true"] .lbl-box { background: var(--ink); border-color: var(--ink); }
+.lbl-opt[aria-selected="true"] .lbl-box svg { visibility: visible; }
+.lbl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbl-opt b { font: 500 12px 'JetBrains Mono', monospace; color: var(--muted); }
+.lbl-opt.gone .lbl-name { color: var(--muted); font-style: italic; }
+.l-of { color: var(--muted); font-size: 14px; }
+.l-empty .chip { margin-top: 8px; color: var(--ink); border-color: var(--rule); }
+.l-empty .chip:hover { background: var(--sheet-hover); border-color: var(--muted); }
 .ag-split { color: var(--muted); font-size: 13px; }
 .l-body { overflow: auto; min-height: 0; }
 .l-body ol { list-style: none; margin: 0; padding: 0; }
@@ -463,7 +498,19 @@ body.placing, body.placing * { cursor: crosshair !important; }
       <div class="l-body" id="prList"></div>
     </section>
     <section class="ledger is" aria-labelledby="h-is">
-      <div class="l-head"><div class="l-id"><h2 id="h-is" data-t="issues">Issues</h2><span class="l-count" id="isCount"></span><span class="l-note" id="isNote"></span></div><span class="rz" data-rz="is"></span><div class="l-filters" id="isFilters" role="group" data-t-label="isRepoFilter" hidden></div></div>
+      <div class="l-head"><div class="l-id"><h2 id="h-is" data-t="issues">Issues</h2><span class="l-count" id="isCount"></span><span class="l-note" id="isNote"></span></div><span class="rz" data-rz="is"></span><div class="l-filters is-filters" id="isFilters" hidden>
+        <div class="lbl" id="isLabels" role="group" aria-labelledby="isLabelsName" hidden>
+          <span class="flabel" id="isLabelsName" data-t="filterLabels">Labels</span>
+          <button type="button" class="chip lbl-btn" id="isLabelBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="isLabelPop" aria-labelledby="isLabelsName isLabelBtn"><span class="lbl-sum"></span><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path id="isCaret" d="m3.5 6 4.5 4.5L12.5 6"/></svg></button>
+          <div class="lbl-pop" id="isLabelPop" hidden>
+            <p class="lbl-hint" id="isLabelHint" data-t="labelsHint"></p>
+            <div class="lbl-list" id="isLabelList" role="listbox" tabindex="0" aria-multiselectable="true" aria-labelledby="isLabelsName" aria-describedby="isLabelHint"></div>
+          </div>
+          <button type="button" class="chip lbl-clear" id="isLabelClear" data-t-label="labelsClear" hidden><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button>
+        </div>
+        <span class="lbl-sep" aria-hidden="true"></span>
+        <div class="l-repos" id="isRepos" role="group" data-t-label="isRepoFilter" hidden></div>
+      </div><span class="sr" id="isFilterStatus" role="status"></span></div>
       <div class="l-body" id="isList"></div>
     </section>
   </main>
@@ -526,6 +573,12 @@ body.placing, body.placing * { cursor: crosshair !important; }
       noDataTitle: 'Veri yok', noDataPrs: "Yukarıdaki uyarıdaki adım tamamlanınca PR'lar burada görünür.", noDataIssues: "Yukarıdaki uyarıdaki adım tamamlanınca issue'lar burada görünür.",
       more: (n, what, shown) => `${n} ${what} daha var, en önemli ${shown} tanesi gösteriliyor.`,
       prWord: 'PR', issueWord: 'issue',
+      filterLabels: 'Etiketler', labelsAll: 'Tümü', labelsMore: (n) => `+${n}`, labelsHint: "Bu etiketlerden herhangi birini taşıyan issue'ları göster",
+      labelsClear: 'Etiket filtresini temizle', labelGone: "yüklü issue'larda yok",
+      shownOf: (n, t) => `${t} issue'dan ${n} tanesi gösteriliyor`, statusShown: (n, t) => `${t} issue'dan ${n} tanesi gösteriliyor`,
+      noMatchTitle: 'Eşleşen issue yok', noMatch: "Seçili etiketlerden birini taşıyan yüklü issue yok.",
+      noMatchRepo: (r) => `${r} içinde seçili etiketlerden birini taşıyan yüklü issue yok.`, clearLabels: 'Etiketleri temizle',
+      filteredFrom: (l, t) => `Filtre, ${t} açık issue'dan yüklenen ${l} tanesine uygulandı.`,
       noPrsTitle: 'Açık PR yok', noPrs: 'Bir PR açıldığında CI ve inceleme durumuyla burada görünür.',
       noIssuesTitle: 'Açık issue yok', noIssues: 'Tüm repolarda açık issue kalmadı.',
       keptScan: (t) => `Son başarılı tarama (${t}) gösteriliyor.`,
@@ -628,6 +681,12 @@ body.placing, body.placing * { cursor: crosshair !important; }
       noDataTitle: 'No data', noDataPrs: 'Pull requests appear here once the step in the alert above is done.', noDataIssues: 'Issues appear here once the step in the alert above is done.',
       more: (n, what, shown) => `${n} more ${what}; showing the ${shown} most important.`,
       prWord: 'pull requests', issueWord: 'issues',
+      filterLabels: 'Labels', labelsAll: 'All', labelsMore: (n) => `+${n}`, labelsHint: 'Show issues with any of these labels',
+      labelsClear: 'Clear label filter', labelGone: 'not on the loaded issues',
+      shownOf: (n, t) => `${n} of ${t} shown`, statusShown: (n, t) => `${n} of ${t} issues shown`,
+      noMatchTitle: 'No matching issues', noMatch: 'No loaded issue has any of the selected labels.',
+      noMatchRepo: (r) => `No loaded issue in ${r} has any of the selected labels.`, clearLabels: 'Clear labels',
+      filteredFrom: (l, t) => `Filtered from the ${l} loaded of ${t} open issues.`,
       noPrsTitle: 'No open pull requests', noPrs: 'New pull requests appear here with their CI and review state.',
       noIssuesTitle: 'No open issues', noIssues: 'No repository has an open issue.',
       keptScan: (t) => `Showing the last successful scan (${t}).`,
@@ -713,7 +772,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
   let lastOk = 0;
   let unreachable = false;
   const filter = { runner: null, repo: null, stuck: 'hide' }; // stuck runs start hidden
-  const lfilter = { pr: null, is: null }; // the ledgers' repo filters, independent of the board's
+  const lfilter = { pr: null, is: null, labels: new Set() }; // the ledgers' repo filters, independent of the board's; labels: the Issues label selection, in order
   let drawn = '';
   let drawnWork = '';
   let drawnAgents = '';
@@ -745,6 +804,33 @@ body.placing, body.placing * { cursor: crosshair !important; }
   const STUCK_MS = 60 * 60 * 1000;
   const isStuck = (it) => it.kind === 'queued' && !it.job && nowMs() - Date.parse(it.since) > STUCK_MS;
   const shortRepo = (repo, multiOwner) => (multiOwner ? repo : repo.split('/')[1]);
+
+  // ---------- Issue label filter: pure maths (unit-tested in test/labels.test.mjs; docs/design/issue-label-filter.md section 7) ----------
+  // <label-math>
+  // Every label on the issues, with the number of issues carrying it: count descending, ties by name. Exact strings.
+  function labelCounts(issues, locale) {
+    const n = new Map();
+    for (const i of issues) for (const l of new Set(i.labels || [])) n.set(l, (n.get(l) || 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], locale));
+  }
+  // The picker's options: the live labels, then any selected label no issue carries (count 0, gone), in selection order.
+  function labelOptions(issues, selected, locale) {
+    const live = labelCounts(issues, locale).map(([label, count]) => ({ label, count, gone: false }));
+    const seen = new Set(live.map((o) => o.label));
+    for (const label of selected) if (!seen.has(label)) live.push({ label, count: 0, gone: true });
+    return live;
+  }
+  // Repo AND any-of labels. An empty selection matches every issue; an issue without labels never matches a selection.
+  function filterIssues(issues, repo, selected) {
+    return issues.filter((i) => (!repo || i.repo === repo) && (selected.size === 0 || (i.labels || []).some((l) => selected.has(l))));
+  }
+  // The closed chip's text: "All", up to two names, then the rest as "+N".
+  function labelSummary(selected, all, more) {
+    const names = [...selected];
+    if (!names.length) return all;
+    return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} ${more(names.length - 2)}`;
+  }
+  // </label-math>
 
   // ---------- Icons (one stroke width) ----------
   const svg = (body, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -856,9 +942,132 @@ body.placing, body.placing * { cursor: crosshair !important; }
     </li>`;
   }
 
-  function empty(title, text) {
-    return `<div class="l-empty">${icons.empty}<strong>${esc(title)}</strong><span>${esc(text)}</span></div>`;
+  function empty(title, text, extra = '') {
+    return `<div class="l-empty">${icons.empty}<strong>${esc(title)}</strong><span>${esc(text)}</span>${extra}</div>`;
   }
+
+  // ---------- Issue label picker (docs/design/issue-label-filter.md sections 5 and 8) ----------
+  const lblEl = { btn: $('#isLabelBtn'), pop: $('#isLabelPop'), list: $('#isLabelList'), clear: $('#isLabelClear') };
+  const lblTick = svg('<path d="m3.2 8.4 3 3 6.6-7"/>', 10).replace('stroke-width="1.6"', 'stroke-width="2.6"');
+  let lastShown = 0, lblOpts = [], lblActive = null, lblIdx = 0, lblOpen = false, lblAt = 0, lblType = { s: '', t: 0 };
+  function paintLabels(issues, on) {
+    lblOpts = labelOptions(issues, lfilter.labels, LOCALE);
+    const names = [...lfilter.labels];
+    lblEl.btn.querySelector('.lbl-sum').textContent = labelSummary(lfilter.labels, L.labelsAll, L.labelsMore);
+    lblEl.btn.classList.toggle('on', names.length > 0);
+    if (names.length) lblEl.btn.title = names.join(', '); else lblEl.btn.removeAttribute('title');
+    lblEl.clear.hidden = !names.length;
+    lblEl.clear.title = L.labelsClear;
+    if (!on && lblOpen) closeLabels(false);
+    // the active option stays on its label; if that vanished, the option now at its index, or the last
+    let i = lblOpts.findIndex((o) => o.label === lblActive);
+    if (i < 0) i = Math.min(lblIdx, lblOpts.length - 1);
+    lblIdx = Math.max(i, 0);
+    lblActive = lblOpts.length ? lblOpts[lblIdx].label : null;
+    const html = lblOpts.map((o, n) => `<div role="option" id="isLbl-${n}" class="lbl-opt${o.gone ? ' gone' : ''}${n === lblIdx ? ' active' : ''}" data-label="${esc(o.label)}" aria-selected="${lfilter.labels.has(o.label)}"${o.gone ? ` title="${esc(L.labelGone)}"` : ''}><span class="lbl-box" aria-hidden="true">${lblTick}</span><span class="lbl-name">${esc(o.label)}${o.gone ? `<span class="sr"> ${esc(L.labelGone)}</span>` : ''}</span><b>${num.format(o.count)}</b></div>`).join('');
+    if (lblEl.list.dataset.drawn !== html) {
+      const top = lblEl.list.scrollTop;
+      lblEl.list.dataset.drawn = html; lblEl.list.innerHTML = html; lblEl.list.scrollTop = top;
+    }
+    if (lblOpts.length) lblEl.list.setAttribute('aria-activedescendant', `isLbl-${lblIdx}`); else lblEl.list.removeAttribute('aria-activedescendant');
+  }
+  function setActive(n, scroll = true) {
+    if (!lblOpts.length) return;
+    lblIdx = Math.max(0, Math.min(n, lblOpts.length - 1));
+    lblActive = lblOpts[lblIdx].label;
+    lblEl.list.querySelectorAll('.lbl-opt').forEach((el, k) => el.classList.toggle('active', k === lblIdx));
+    lblEl.list.setAttribute('aria-activedescendant', `isLbl-${lblIdx}`);
+    const el = lblEl.list.children[lblIdx];
+    if (scroll && el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  }
+  const CARET_DOWN = 'm3.5 6 4.5 4.5L12.5 6', CARET_UP = 'm3.5 10 4.5-4.5 4.5 4.5';
+  function placeLabels() {
+    const r = lblEl.btn.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
+    const natural = 40 + 30 * lblOpts.length + 12, below = vh - r.bottom - 12, above = r.top - 12;
+    const s = lblEl.pop.style;
+    s.left = `${Math.min(r.left - 4, vw - 12 - 264)}px`;
+    const up = below < Math.min(natural, 240);
+    if (up) { s.top = 'auto'; s.bottom = `${vh - r.top + 6}px`; s.maxHeight = `${Math.min(above, 420)}px`; }
+    else { s.bottom = 'auto'; s.top = `${r.bottom + 6}px`; s.maxHeight = `${below}px`; }
+    $('#isCaret').setAttribute('d', up ? CARET_UP : CARET_DOWN);
+  }
+  function openLabels(at) {
+    if (lblOpen || !lblOpts.length) return;
+    lblOpen = true;
+    lblEl.pop.hidden = false;
+    lblEl.btn.setAttribute('aria-expanded', 'true');
+    placeLabels();
+    const sel = lblOpts.findIndex((o) => lfilter.labels.has(o.label));
+    setActive(at === 'last' ? lblOpts.length - 1 : Math.max(sel, 0));
+    lblEl.list.focus({ preventScroll: true });
+  }
+  function closeLabels(refocus) {
+    if (!lblOpen) return;
+    lblOpen = false;
+    lblEl.pop.hidden = true;
+    lblEl.btn.setAttribute('aria-expanded', 'false');
+    $('#isCaret').setAttribute('d', CARET_DOWN);
+    if (refocus) lblEl.btn.focus();
+  }
+  function setLabels(next) {
+    lfilter.labels = next;
+    lblAt = performance.now();
+    drawnWork = '';
+    render();
+    $('#isFilterStatus').textContent = L.statusShown(num.format(lastShown), num.format(data.work.issueTotal));
+  }
+  function toggleLabel(label) {
+    const next = new Set(lfilter.labels);
+    if (!next.delete(label)) next.add(label);
+    setLabels(next);
+  }
+  lblEl.btn.addEventListener('click', () => (lblOpen ? closeLabels(false) : openLabels('first')));
+  lblEl.btn.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    openLabels(e.key === 'ArrowUp' ? 'last' : 'first');
+  });
+  lblEl.clear.addEventListener('click', () => { setLabels(new Set()); lblEl.btn.focus(); });
+  lblEl.list.addEventListener('click', (e) => {
+    const el = e.target.closest('.lbl-opt');
+    if (!el) return;
+    setActive([...lblEl.list.children].indexOf(el), false);
+    toggleLabel(el.dataset.label);
+  });
+  lblEl.list.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === 'ArrowDown') setActive(lblIdx + 1);
+    else if (k === 'ArrowUp') setActive(lblIdx - 1);
+    else if (k === 'Home') setActive(0);
+    else if (k === 'End') setActive(lblOpts.length - 1);
+    else if (k === ' ' || k === 'Enter') { if (lblActive != null) toggleLabel(lblActive); }
+    else if (k === 'Escape') closeLabels(true);
+    else if (k === 'Tab') {
+      closeLabels(false);
+      if (e.shiftKey) e.preventDefault();
+      lblEl.btn.focus(); // Shift+Tab stays on the chip; Tab moves on from it (the popup is hidden now)
+      return;
+    } else if (k.length === 1) {
+      const now = performance.now();
+      lblType = { s: (now - lblType.t < 500 ? lblType.s : '') + k.toLocaleLowerCase(LOCALE), t: now };
+      const from = lblType.s.length > 1 ? lblIdx : lblIdx + 1;
+      for (let n = 0; n < lblOpts.length; n++) {
+        const idx = (from + n) % lblOpts.length;
+        if (lblOpts[idx].label.toLocaleLowerCase(LOCALE).startsWith(lblType.s)) { setActive(idx); break; }
+      }
+    } else return;
+    e.preventDefault();
+  });
+  document.addEventListener('pointerdown', (e) => { if (lblOpen && !e.target.closest('.lbl')) closeLabels(false); }, true);
+  document.addEventListener('scroll', (e) => { if (lblOpen && !lblEl.pop.contains(e.target) && performance.now() - lblAt > 400) closeLabels(false); }, true);
+  addEventListener('resize', () => closeLabels(false));
+  document.addEventListener('click', (e) => { if (lblOpen && e.target.closest('.rz button, #resetLayout')) closeLabels(false); }, true);
+  $('#isList').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-clear-labels]')) return;
+    setLabels(new Set());
+    lblEl.btn.focus();
+  });
 
   function renderWork(multiOwner) {
     const w = data.work;
@@ -866,7 +1075,12 @@ body.placing, body.placing * { cursor: crosshair !important; }
     const noData = !w.updatedAt;
     const prs = w.prs, issues = w.issues;
     $('#prCount').textContent = noData ? '' : num.format(w.prTotal);
-    $('#isCount').textContent = noData ? '' : num.format(w.issueTotal);
+    const shownIssues = filterIssues(issues, lfilter.is, lfilter.labels);
+    const isFiltered = !!(lfilter.is || lfilter.labels.size);
+    lastShown = shownIssues.length;
+    $('#isCount').innerHTML = noData ? '' : isFiltered
+      ? `<span aria-hidden="true">${num.format(shownIssues.length)}<span class="l-of"> / ${num.format(w.issueTotal)}</span></span><span class="sr">${esc(L.shownOf(num.format(shownIssues.length), num.format(w.issueTotal)))}</span>`
+      : num.format(w.issueTotal);
 
     const count = (list, f) => list.filter(f).length;
     $('#prNote').innerHTML = ['ci', 'changes', 'approved']
@@ -893,11 +1107,16 @@ body.placing, body.placing * { cursor: crosshair !important; }
           .map(([repo, c]) => `<button type="button" class="chip" data-v="${esc(repo)}" aria-pressed="${lfilter[kind] === repo}">${esc(shortRepo(repo, multiOwner))}<b>${c}</b></button>`).join('')
         : '';
       if (el.dataset.drawn !== html) { el.dataset.drawn = html; el.innerHTML = html; } // keep a focused chip across polls
+      return on;
     };
     ledgerChips('pr', prs, '#prFilters');
-    ledgerChips('is', issues, '#isFilters');
+    const reposOn = ledgerChips('is', issues, '#isRepos');
+    const labelsOn = showChips && issues.length > 0 && (lfilter.labels.size > 0 || labelCounts(issues, LOCALE).length > 0);
+    $('#isFilters').hidden = !(showChips && issues.length > 0 && (reposOn || labelsOn));
+    $('#isLabels').hidden = !labelsOn;
+    paintLabels(issues, labelsOn);
 
-    const sig = JSON.stringify([prs, issues, w.loading, noData, !!w.error, multiOwner, lfilter.pr, lfilter.is]);
+    const sig = JSON.stringify([prs, issues, w.loading, noData, !!w.error, multiOwner, lfilter.pr, lfilter.is, [...lfilter.labels], w.issueTotal]);
     if (sig === drawnWork) return;
     drawnWork = sig;
 
@@ -913,12 +1132,13 @@ body.placing, body.placing * { cursor: crosshair !important; }
     }
     const more = (shown, total, what, filtered) => (total > shown && !filtered ? `<li class="more">${esc(L.more(num.format(total - shown), what, shown))}</li>` : '');
     const shownPrs = lfilter.pr ? prs.filter((p) => p.repo === lfilter.pr) : prs;
-    const shownIssues = lfilter.is ? issues.filter((i) => i.repo === lfilter.is) : issues;
     $('#prList').innerHTML = prs.length
       ? `<ol>${shownPrs.map((p) => prEntry(p, multiOwner)).join('')}${more(prs.length, w.prTotal, L.prWord, lfilter.pr)}</ol>`
       : empty(L.noPrsTitle, L.noPrs);
     $('#isList').innerHTML = issues.length
-      ? `<ol>${shownIssues.map((i) => issueEntry(i, multiOwner)).join('')}${more(issues.length, w.issueTotal, L.issueWord, lfilter.is)}</ol>`
+      ? shownIssues.length
+        ? `<ol>${shownIssues.map((i) => issueEntry(i, multiOwner)).join('')}${isFiltered ? (w.issueTotal > issues.length ? `<li class="more">${esc(L.filteredFrom(num.format(issues.length), num.format(w.issueTotal)))}</li>` : '') : more(issues.length, w.issueTotal, L.issueWord, false)}</ol>`
+        : empty(L.noMatchTitle, lfilter.is ? L.noMatchRepo(shortRepo(lfilter.is, multiOwner)) : L.noMatch, `<button type="button" class="chip" data-clear-labels>${esc(L.clearLabels)}</button>`)
       : empty(L.noIssuesTitle, L.noIssues);
   }
 
@@ -1569,13 +1789,14 @@ body.placing, body.placing * { cursor: crosshair !important; }
     drawn = '';
     render();
   });
-  for (const [kind, id] of [['pr', '#prFilters'], ['is', '#isFilters']]) {
+  for (const [kind, id] of [['pr', '#prFilters'], ['is', '#isRepos']]) {
     $(id).addEventListener('click', (e) => {
       const b = e.target.closest('button[data-v]');
       if (!b) return;
       lfilter[kind] = lfilter[kind] === b.dataset.v ? null : b.dataset.v;
       drawnWork = '';
       render();
+      if (kind === 'is') $('#isFilterStatus').textContent = L.statusShown(num.format(lastShown), num.format(data.work.issueTotal));
     });
   }
   $('#refresh').addEventListener('click', () => poll(true));

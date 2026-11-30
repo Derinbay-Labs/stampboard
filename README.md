@@ -12,7 +12,7 @@ monitor (1920×1080) and you can leave it open all day.
 
 - **Actions board:** running and queued jobs, which runner they are on (self-hosted or GitHub-hosted), and live timers. Filter by runner or repository, and hide stuck runs (queued for over an hour with no jobs). Updates every 10 seconds.
 - **Pull requests:** CI state and review state, with a stamp on the rows that need you (CI broken, changes requested, ready to merge). Updates every minute.
-- **Issues:** labels, assignees and comment counts, with a stamp for the labels you choose (`security` by default).
+- **Issues:** labels, assignees and comment counts, with a stamp for the labels you choose (`security` by default). Filter by repository and by one or more labels (any of).
 - **Agents:** the [Claude Code](https://claude.com/claude-code) sessions running on this machine, and on other machines you list, with each session's active subagents. Shown only when there are any. See [Agents](#agents).
 - **Notes:** movable sticky notes for your own thoughts. They look like Post-its (five colours, handwriting fonts, a slight tilt); right-click one for its colour, font, size, tilt, Pin to front and Delete. Drag them anywhere, even over the lists; Gather notes drops them in a messy pile in the bottom-right corner. They are stored only in this browser (`stampboard-notes`), never sent anywhere or logged, and `npm run demo` never shows or writes them. Notes are per address: `localhost` and `127.0.0.1` keep separate notes.
 - **Interface:** English or Turkish, picked from the browser language or the EN/TR switch. Light, dark or automatic theme.
