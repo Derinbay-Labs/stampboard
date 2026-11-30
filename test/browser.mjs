@@ -282,6 +282,8 @@ async function notesRun(width, height, scheme, lang = 'en') {
     // Create, type, persist across a reload; the note opens at the pile spot
     await page.click('#newNote');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'n-text', 'the caret is in the new note');
+    const ring = (sel) => page.evaluate((s) => getComputedStyle(document.querySelector(s)).outlineStyle, sel);
+    assert.equal(await ring('.note .n-text'), 'none', 'no focus ring on the note text after a click (#92)');
     await page.keyboard.type('Sample note A');
     let [a] = await noteRects(page);
     near(a.right, width - 24, 0.5, `${tag} new note right`);
@@ -409,7 +411,11 @@ async function notesRun(width, height, scheme, lang = 'en') {
 
     // Delete with Undo; the footer stays one line
     await page.locator('.note .n-text').first().focus();
+    await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); // keyboard focus back into the text
+    assert.equal(await page.evaluate(() => document.activeElement.matches('.n-text:focus-visible')), true, 'keyboard focus is back in the note text');
+    assert.equal(await ring('.note .n-text:focus'), 'none', 'no focus ring on the note text from the keyboard (#92)');
     await page.keyboard.press('Shift+F10');
+    assert.notEqual(await ring('.n-menu :focus'), 'none', 'the note menu keeps its focus ring (#92)');
     await page.click('.n-menu [data-act="delete"]');
     assert.equal(await page.textContent('#nStatus .n-msg'), T.deleted);
     assert.equal((await noteRects(page)).length, 3);
