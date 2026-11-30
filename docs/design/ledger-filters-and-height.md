@@ -162,6 +162,8 @@ No token, colour or seal change.
 
 ### 7.1 Placement and look
 
+> For Issues, superseded by `issue-label-filter.md` section 5, 7.5, 7.7 and 8.
+
 The chips go on a second line inside `.l-head`, under the title, count and right-hand summary, and
 above the 3px double rule. Do not place them beside the summary: at 1633px the PR head has about
 250px of free space between the count and the summary, which holds three chips, and less in
@@ -214,6 +216,8 @@ less often; there is no other change. Narrow layout (at most 760px wide, line 22
 the head padding stays at 14px 18px 10px.
 
 ### 7.2 Behaviour (mirrors the board's Repo filter)
+
+> For Issues, superseded by `issue-label-filter.md` section 5, 7.5, 7.7 and 8.
 
 | Rule | Value |
 |---|---|
@@ -346,6 +350,8 @@ Required checks for the developer and QA:
    `4 lead · 9 alt ajan`). The dot is not announced; the split is read as "4 leads, 9 subagents".
 
 ## 13. Accessibility acceptance criteria
+
+> For Issues, superseded by `issue-label-filter.md` section 5, 7.5, 7.7 and 8.
 
 - **Contrast**, measured against the `--sheet` background:
 
