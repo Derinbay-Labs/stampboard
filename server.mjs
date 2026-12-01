@@ -244,20 +244,22 @@ async function listRepos() {
 
 const HARD_ERRORS = new Set(['no_token', 'bad_token', 'network', 'rate_limited']);
 
-const ACTIVE_RUN_STATUSES = ['in_progress', 'queued', 'pending', 'waiting', 'requested'];
+// <active-runs>
+// One status-free list per repo (stampboard#96): its ETag holds while the repo is idle, so a sweep costs
+// one free 304 per repo instead of five status-filtered requests. Every status other than `completed`
+// is active: a run held by a concurrency group reports `pending`, and one held by an environment
+// approval reports `waiting`; both still have running and queued jobs.
+// Limit: only the newest RUNS_PAGE runs are seen, so an active run that more than RUNS_PAGE newer runs
+// have pushed off the page (an approval or an offline self-hosted runner left for days) is not shown.
+const RUNS_PAGE = 100;
+const activeRuns = (page) => (page.workflow_runs || []).filter((r) => r.status !== 'completed');
+// </active-runs>
 
 async function sweepRepo(repo) {
-  const runsPath = `/repos/${repo.full_name}/actions/runs`;
-  // A run with a job held by a concurrency group reports `pending`, and one held by an
-  // environment approval reports `waiting`; both still have running and queued jobs.
-  const pages = await Promise.all(
-    ACTIVE_RUN_STATUSES.map((status) => api(`${runsPath}?status=${status}&per_page=50`)),
-  );
-  const runs = new Map();
-  for (const r of pages.flatMap((p) => p.workflow_runs || [])) runs.set(r.id, r);
+  const page = await api(`/repos/${repo.full_name}/actions/runs?per_page=${RUNS_PAGE}&exclude_pull_requests=true`);
 
   const items = [];
-  await pool([...runs.values()], 6, async (run) => {
+  await pool(activeRuns(page), 6, async (run) => {
     const data = await api(`/repos/${repo.full_name}/actions/runs/${run.id}/jobs?per_page=100`);
     const jobs = data.jobs || [];
     const done = jobs.filter((j) => j.status === 'completed').length;
