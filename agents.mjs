@@ -14,7 +14,8 @@ const SSH_TIMEOUT_MS = 15000;
 const MAX_OUTPUT = 1_000_000;
 const PROCESS_NAMES = new Set(['claude', 'node']); // the native binary, or Node for an npm install
 
-// Runs on the remote machine through `ssh <host> sh -s`. POSIX sh with BSD- and GNU-compatible tools only.
+// Runs on the remote machine through `ssh <host> sh -s`. POSIX sh with BSD- and GNU-compatible tools only;
+// on Windows (Git Bash) MSYS ps has no -o and the pids are Windows pids, so tasklist names the process.
 // A pid is live only if its process is still claude/node, so a reused pid does not show a ghost session.
 // A plain template literal: `\${` keeps a shell `${`, and every sed backslash is doubled.
 const PROBE = `
@@ -23,8 +24,10 @@ for f in "$d"/sessions/*.json; do
   [ -f "$f" ] || continue
   p=$(basename "$f" .json)
   case "$p" in ''|*[!0-9]*) continue ;; esac
-  c=$(ps -o comm= -p "$p" 2>/dev/null) || continue
+  c=$(ps -o comm= -p "$p" 2>/dev/null) ||
+    c=$(tasklist //FI "PID eq $p" //FO CSV //NH 2>/dev/null | sed -n 's/^"\\([^"]*\\)",.*/\\1/p' | head -n 1)
   c=\${c##*/}
+  c=\${c%.exe}
   case "$c" in claude|node) ;; *) continue ;; esac
   echo "==S"
   cat "$f"
