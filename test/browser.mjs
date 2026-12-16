@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { chromium } = createRequire(path.join(root, 'web', 'package.json'))('@playwright/test');
+const { chromium, webkit } = createRequire(path.join(root, 'web', 'package.json'))('@playwright/test');
 const shotDir = path.join(root, 'test', 'screenshots');
 mkdirSync(shotDir, { recursive: true });
 
@@ -998,6 +998,71 @@ async function labelRun(width, height, scheme, lang = 'en') {
   }
 }
 
+// #99: on a tilted Caveat note the drawn caret leans with the font and sits past the ink of the last glyph (d, b, l, k overhang their advance).
+// Run in Chromium and WebKit; CARET_NEUTRAL=1 zeroes --slant and --cgap to prove the check fails without the fix.
+async function notesCaret(type, name) {
+  const b = type === chromium ? browser : await type.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await asOrdinary(ctx);
+  const page = await ctx.newPage();
+  const tag = `note caret ${name}`;
+  try {
+    await page.goto(`http://localhost:${port}/`);
+    await page.waitForSelector('#prList .entry');
+    await ready(page);
+    if (process.env.CARET_NEUTRAL) await page.addStyleTag({ content: '.note { --slant: 0deg !important; --cgap: 0px !important; }' });
+    await page.click('#newNote');
+    await page.evaluate(() => document.fonts.load('32px Caveat'));
+    assert.equal(await page.evaluate(() => document.fonts.check('32px Caveat')), true, `${tag}: Caveat is loaded`);
+    const angle = await page.evaluate(() => parseFloat(document.querySelector('.note').style.getPropertyValue('--a')));
+    assert.notEqual(angle, 0, `${tag}: the note is tilted`);
+    const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    // bar centre x at a height above its foot, in the view's own (unrotated) coordinates
+    const read = (up) => page.evaluate((up) => {
+      const bar = document.querySelector('.note .n-caret');
+      if (bar.hidden) return null;
+      const m = new DOMMatrix(getComputedStyle(bar).transform);
+      return { foot: bar.offsetLeft + m.e, at: bar.offsetLeft + m.e + m.c * -up, h: bar.offsetHeight, hidden: bar.hidden, native: getComputedStyle(document.querySelector('.note .n-text')).caretColor };
+    }, up);
+    for (const word of ['geçiyord', 'club', 'hell', 'walk']) {
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type(word);
+      await frame();
+      const geo = await page.evaluate((word) => {
+        const v = document.querySelector('.note .n-view'), cs = getComputedStyle(v);
+        const c = document.createElement('canvas').getContext('2d');
+        c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const t = c.measureText(word);
+        return { pad: parseFloat(cs.paddingLeft), adv: t.width, ink: t.actualBoundingBoxRight, asc: t.actualBoundingBoxAscent, desc: t.fontBoundingBoxDescent, fs: parseFloat(cs.fontSize) };
+      }, word);
+      const bar = await read(geo.asc + geo.desc);
+      assert.ok(bar, `${tag} ${word}: the bar is shown`);
+      assert.equal(bar.native, 'rgba(0, 0, 0, 0)', `${tag} ${word}: the native caret is hidden while the bar shows`);
+      const inkEdge = geo.pad + geo.ink, advEdge = geo.pad + geo.adv;
+      assert.ok(bar.at >= inkEdge + 0.5, `${tag} ${word}: the bar at the ascender (${bar.at.toFixed(2)}) clears the ink (${inkEdge.toFixed(2)})`);
+      assert.ok(Math.abs(bar.foot - advEdge) <= 0.12 * geo.fs, `${tag} ${word}: the foot (${bar.foot.toFixed(2)}) sits at the advance edge (${advEdge.toFixed(2)})`);
+      if (word === 'geçiyord') {
+        await page.locator('.note').screenshot({ path: path.join(shotDir, `note-caret-${name}.png`) });
+        await page.keyboard.press('ArrowLeft'); await frame();
+        const left = await read(geo.asc + geo.desc);
+        assert.ok(left.at < bar.at - 2, `${tag}: ArrowLeft moves the bar left`);
+        await page.keyboard.press('End'); await frame();
+      }
+    }
+    await page.keyboard.press('Control+A'); await frame();
+    assert.equal(await page.evaluate(() => document.querySelector('.note .n-caret').hidden), true, `${tag}: a range selection hides the bar`);
+    await page.evaluate(() => document.activeElement.blur()); await frame();
+    assert.equal(await page.evaluate(() => document.querySelector('.note .n-caret').hidden || document.querySelector('.note.caret-on')), true, `${tag}: blur hides the bar`);
+    console.log(`ok   ${tag}`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${tag}: ${err.message}`);
+  } finally {
+    await ctx.close();
+    if (b !== browser) await b.close();
+  }
+}
+
 try {
   for (let n = 0; n < 50; n++) {
     try { if ((await fetch(`http://localhost:${port}/`)).ok) break; } catch { /* not up yet */ }
@@ -1019,6 +1084,8 @@ try {
   await notesRealism('light', true);
   await notesDemo();
   await notesTwoPages();
+  await notesCaret(chromium, 'chromium');
+  await notesCaret(webkit, 'webkit');
 } finally {
   await browser.close();
   server.kill();

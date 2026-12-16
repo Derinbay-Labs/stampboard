@@ -256,6 +256,7 @@ drawer is open with the four notes in it, and focus is on its close button.
   steps down and input is limited (section 0). Up to 4,000 characters; at 3,800 a mono counter
   appears at the bottom right.
 - **Focus (#92):** the text area draws no focus ring, by mouse or keyboard; its blinking caret is the focus cue. The note menu and the footer buttons keep their ring.
+- **Caret (#99):** the caret is drawn: a 2px bar in the note ink that leans with the font (Caveat -14deg, Kalam -9deg, others upright) and starts a hair past the last glyph's advance, because the handwriting fonts overhang it (Caveat's d, l, f by up to .2em) and a native upright bar cut through them. It blinks only without reduced motion; with forced colours, or if the bar cannot be placed, the native caret is used.
 - **Saving:** 400ms after the last keystroke, and on blur. There is no Save button.
 - **Limit:** 50 notes. At 50, New note is disabled with "50 notes is the limit. Delete one to add
   another."
