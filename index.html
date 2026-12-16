@@ -386,8 +386,8 @@ body.placing, body.placing * { cursor: crosshair !important; }
 .note[data-c="mint"] { --nc: var(--nc-mint); }
 .note[data-c="blue"] { --nc: var(--nc-blue); }
 .note[data-c="orange"] { --nc: var(--nc-orange); }
-.note[data-f="caveat"] { --fk: 1.32; font-family: Caveat, 'Segoe Print', cursive; }
-.note[data-f="kalam"] { --fk: 1; font-family: Kalam, 'Segoe Print', cursive; }
+.note[data-f="caveat"] { --fk: 1.32; --slant: -14deg; --cgap: .04em; font-family: Caveat, 'Segoe Print', cursive; }
+.note[data-f="kalam"] { --fk: 1; --slant: -9deg; --cgap: .02em; font-family: Kalam, 'Segoe Print', cursive; }
 .note[data-f="patrick"] { --fk: 1.12; font-family: 'Patrick Hand', 'Segoe Print', cursive; }
 .note[data-f="architects"] { --fk: .94; font-family: 'Architects Daughter', 'Segoe Print', cursive; }
 .note[data-f="sans"] { --fk: 1; font-family: Archivo, system-ui, sans-serif; }
@@ -413,12 +413,21 @@ body.placing, body.placing * { cursor: crosshair !important; }
 .n-unsaved { flex: none; display: inline-flex; align-items: center; gap: 3px; margin-right: auto; padding-left: 4px; font: 600 11px/1 Archivo, system-ui, sans-serif; }
 .n-unsaved[hidden] { display: none; }
 .n-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* one free text area: the textarea holds the text and caret with transparent glyphs, .n-view draws the same text styled */
+/* one free text area: the textarea holds the text with transparent glyphs, .n-view draws the same text styled. The caret is drawn too (#99):
+   the handwriting fonts overhang their advance (Caveat's d, l, f run up to .2em past it), so the native upright bar cut through the last glyph;
+   .n-caret leans with the font (--slant) and starts past the advance (--cgap). Its position is measured in .n-view by a throwaway marker. */
 .n-body { position: relative; z-index: 1; min-height: 0; }
 .n-view, .n-text { position: absolute; inset: 0; margin: 0; padding: 0 16px 16px; border: 0; border-radius: 0; font: inherit; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; overflow-y: auto; scrollbar-width: none; }
 .n-view::-webkit-scrollbar, .n-text::-webkit-scrollbar { display: none; }
 .n-view { overflow: hidden; pointer-events: none; color: var(--note-ink); }
 .n-text { display: block; width: 100%; height: 100%; resize: none; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--note-ink); }
+/* the drawn caret replaces the native one only while JS shows the bar (.caret-on); no JS, a range selection or forced colours keep the native caret */
+.note.caret-on .n-text { caret-color: transparent; }
+.n-caret { position: absolute; z-index: 1; left: 0; top: 0; width: 2px; margin-left: -1px; background: var(--note-ink); pointer-events: none; transform-origin: left bottom; transform: translateX(var(--cgap, 0)) skewX(var(--slant, 0deg)); }
+.n-caret[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) { .n-caret { animation: n-blink 1.06s steps(1) infinite; } }
+@keyframes n-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@media (forced-colors: active) { .n-caret { display: none; } .note.caret-on .n-text { caret-color: auto; } }
 .n-text::placeholder { -webkit-text-fill-color: var(--note-muted); color: var(--note-muted); opacity: 1; }
 .n-text::selection { background: rgba(47, 74, 122, .3); }
 .n-text:focus-visible { outline: none; } /* #92: the caret is the text area's focus cue; menus and footer buttons keep their ring */
@@ -1949,13 +1958,45 @@ body.placing, body.placing * { cursor: crosshair !important; }
     c.textContent = `${num.format(n.text.length)} / ${num.format(NOTE.maxText)}`;
     const key = `${n.font}|${n.size}|${n.text}`;
     if (el._key !== key) { el._key = key; drawView(n); n.over = fitNote(n); }
+    placeCaret(el);
   }
+  // The drawn caret (#99). A zero-width marker goes into .n-view at the textarea's caret offset, its layout box is read, and it is removed
+  // again in the same step, so nothing stays in the text flow. offsetLeft/offsetTop ignore transforms, so the note's tilt does not matter.
+  function placeCaret(el) {
+    const ta = el.querySelector('.n-text'), bar = el.querySelector('.n-caret'), view = el.querySelector('.n-view');
+    const on = document.activeElement === ta && ta.selectionStart === ta.selectionEnd && !el.classList.contains('piled');
+    if (!on) { bar.hidden = true; el.classList.remove('caret-on'); return; }
+    let left = null, top = 0, h = 0;
+    const walker = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+    let off = ta.selectionStart, node = walker.nextNode(), last = null;
+    for (; node; last = node, node = walker.nextNode()) { if (off <= node.data.length) break; off -= node.data.length; }
+    if (!node && last) { node = last; off = last.data.length; }
+    if (node) {
+      const mk = document.createElement('span'); mk.style.cssText = 'display:inline;width:0;overflow:hidden';
+      const r = document.createRange(); r.setStart(node, off); r.collapse(true); r.insertNode(mk);
+      left = mk.offsetLeft; top = mk.offsetTop; h = mk.offsetHeight;
+      mk.remove(); view.normalize();
+    }
+    if (left === null || !h) { bar.hidden = true; el.classList.remove('caret-on'); return; }
+    const x = `${left}px`, y = `${top - view.scrollTop}px`;
+    const moved = bar.hidden || bar.style.left !== x || bar.style.top !== y;
+    bar.style.left = x; bar.style.top = y; bar.style.height = `${h}px`;
+    bar.hidden = false; el.classList.add('caret-on');
+    if (moved) bar.getAnimations().forEach((a) => { a.currentTime = 0; });
+  }
+  let caretRaf = 0;
+  const caretSoon = () => {
+    if (caretRaf) return;
+    caretRaf = requestAnimationFrame(() => { caretRaf = 0; for (const el of noteEls.values()) placeCaret(el); });
+  };
+  document.addEventListener('selectionchange', caretSoon);
+  notesEl.addEventListener('selectionchange', caretSoon, true); // Safari reports a textarea's selection on the element, not the document
   const paintAll = () => { for (const n of notes) paintNote(n); notesEl.hidden = !notes.length; };
 
   function buildNote(n) {
     const el = document.createElement('div');
     el.className = 'note'; el.dataset.id = n.id; el.setAttribute('role', 'group');
-    el.innerHTML = `<div class="n-paper"></div><span class="n-ear" hidden></span><div class="n-head"><span class="n-hint" id="nh-${n.id}">${esc(L.moveHint)}</span><span class="n-unsaved" hidden>${NICON.warn}${esc(L.notSaved)}</span></div><div class="n-body"><div class="n-view" aria-hidden="true"></div><textarea class="n-text" maxlength="${NOTE.maxText}" spellcheck="false" aria-describedby="nh-${n.id}" aria-label="${esc(L.noteText)}" placeholder="${esc(L.notePlaceholder)}"></textarea></div><span class="n-count" hidden></span>`;
+    el.innerHTML = `<div class="n-paper"></div><span class="n-ear" hidden></span><div class="n-head"><span class="n-hint" id="nh-${n.id}">${esc(L.moveHint)}</span><span class="n-unsaved" hidden>${NICON.warn}${esc(L.notSaved)}</span></div><div class="n-body"><div class="n-view" aria-hidden="true"></div><span class="n-caret" aria-hidden="true" hidden></span><textarea class="n-text" maxlength="${NOTE.maxText}" spellcheck="false" aria-describedby="nh-${n.id}" aria-label="${esc(L.noteText)}" placeholder="${esc(L.notePlaceholder)}"></textarea></div><span class="n-count" hidden></span>`;
     el.querySelector('.n-text').value = n.text;
     n.last = n.text;
     noteEls.set(n.id, el);
@@ -2138,6 +2179,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
     if (!n) return;
     if (n.piled && !(drag && drag.n === n)) { n.piled = false; paintNote(n); }
     front(n);
+    if (e.target.matches('.n-text')) placeCaret(e.target.closest('.note'));
   });
 
   // ---- text: quick list, title emphasis, and the paper never overflows ----
@@ -2181,10 +2223,12 @@ body.placing, body.placing * { cursor: crosshair !important; }
   notesEl.addEventListener('scroll', (e) => {
     if (!e.target.matches || !e.target.matches('.n-text')) return;
     e.target.parentNode.querySelector('.n-view').scrollTop = e.target.scrollTop;
+    placeCaret(e.target.closest('.note'));
   }, true);
   notesEl.addEventListener('focusout', (e) => {
     const n = noteOf(e.target);
     const el = n && noteEls.get(n.id);
+    if (el && e.target.matches('.n-text')) { const b = el.querySelector('.n-caret'); b.hidden = true; el.classList.remove('caret-on'); }
     if (!n || (e.relatedTarget && el.contains(e.relatedTarget))) return;
     setTimeout(() => {
       if (!notes.includes(n) || el.contains(document.activeElement) || (drag && drag.n === n) || placing === n.id || menuNote === n.id) return;
