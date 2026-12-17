@@ -467,6 +467,46 @@ async function notesLimit(width, height) {
   }
 }
 
+// The gathered message after Gather (#101): it sits on its own surface above the pile, so the whole message and Undo
+// read and click, and a ring of points just outside them lands on the status, never on a note. Math.random is fixed
+// to push every note the full 18px left and down, the worst case for the footer.
+async function notesStatusAbovePile(count, scheme, lang, width, height) {
+  const tag = `notes status above pile ${count} ${width}x${height} ${scheme} ${lang}`;
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+  await asOrdinary(ctx);
+  await ctx.addInitScript(() => { const seq = [0.1, 0.999, 0.9, 0.999, 0.999]; let i = 0; Math.random = () => seq[i++ % seq.length]; });
+  await ctx.addInitScript((v) => { if (!localStorage.getItem('stampboard-notes')) localStorage.setItem('stampboard-notes', v); }, JSON.stringify(seed(count)));
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`http://localhost:${port}/?lang=${lang}`);
+    await ready(page);
+    await page.click('#gatherNotes');
+    await page.waitForTimeout(700); // the smooth move ends
+    const r = await page.evaluate(() => {
+      const st = document.querySelector('#nStatus'), msg = st.querySelector('.n-msg'), undo = st.querySelector('.n-undo');
+      const inside = (x, y, el) => { const e = document.elementFromPoint(x, y); return !!e && el.contains(e); };
+      const covered = (el) => { const b = el.getBoundingClientRect(); const bad = []; for (const fx of [0.02, 0.5, 0.98]) for (const fy of [0.2, 0.5, 0.8]) if (!inside(b.left + b.width * fx, b.top + b.height * fy, el)) bad.push([fx, fy]); return bad; };
+      const a = msg.getBoundingClientRect(), b = undo.getBoundingClientRect(), ring = [];
+      for (let x = a.left - 4; x <= b.right + 4; x += 4) ring.push([x, a.top - 3], [x, a.bottom + 2]);
+      for (const y of [a.top, a.top + a.height / 2, a.bottom]) ring.push([a.left - 4, y], [b.right + 4, y]);
+      return { msg: covered(msg), undo: covered(undo), ring: ring.filter(([x, y]) => !inside(x, y, st)).map((p) => p.map(Math.round)), clipped: msg.scrollWidth > msg.clientWidth };
+    });
+    assert.deepEqual(r.msg, [], `${tag}: the message is covered`);
+    assert.deepEqual(r.undo, [], `${tag}: Undo is covered`);
+    assert.deepEqual(r.ring, [], `${tag}: the status surface is covered next to the text`);
+    assert.equal(r.clipped, false, `${tag}: the message is cut off`);
+    await page.screenshot({ path: path.join(shotDir, `notes-status-${count}-${scheme}-${lang}.png`), clip: { x: width - 520, y: height - 300, width: 520, height: 300 } });
+    await page.click('#nStatus .n-undo');
+    assert.equal(await page.isHidden('#nStatus'), true, `${tag}: Undo was clicked`);
+    console.log(`ok   ${tag}`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${tag}: ${err.message}`);
+  } finally {
+    await ctx.close();
+  }
+}
+
 // The --demo page uses an in-memory store: it shows no stored notes and never reads or writes the real key.
 async function notesDemo() {
   const ctx = await browser.newContext({ viewport: { width: 1633, height: 930 } });
@@ -1079,6 +1119,8 @@ try {
   await notesRun(1633, 930, 'light', 'tr');
   await notesLimit(1920, 1080);
   await notesLimit(1633, 930);
+  for (const count of [1, 5, 20]) for (const scheme of ['light', 'dark']) for (const lang of ['en', 'tr']) await notesStatusAbovePile(count, scheme, lang, 1633, 930);
+  await notesStatusAbovePile(20, 'dark', 'tr', 1280, 800);
   await notesRealism('light');
   await notesRealism('dark');
   await notesRealism('light', true);

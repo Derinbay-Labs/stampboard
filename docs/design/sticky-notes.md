@@ -268,6 +268,9 @@ drawer is open with the four notes in it, and focus is on its close button.
   z-order. Focus then moves to the next note's text (#83), or to New note if none is left.
 - An empty note is discarded on blur without a message.
 - Gather uses the same status pattern ("4 notes gathered." · Undo).
+- A shown status sits on the note-menu surface (`--sheet`, a `--rule` border, 6px radius and the
+  menu's shadow), drawn outside its text so the footer keeps one line. It is part of the controls at
+  `z-index: 60` (section 5.5), so a gathered pile never cuts into the message or Undo (#101).
 
 ### 5.4 Moving: mouse, single click and keyboard
 
