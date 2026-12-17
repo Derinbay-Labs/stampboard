@@ -371,7 +371,10 @@ h1 { margin: 0; font-weight: 700; font-stretch: 72%; font-size: 40px; line-heigh
 .foot .fbtn svg { flex: none; }
 .foot .fbtn[aria-disabled="true"] { color: var(--muted); cursor: default; text-decoration: none; }
 .foot .n-ct { font: 500 12px/17px 'JetBrains Mono', ui-monospace, monospace; color: var(--muted); }
-.foot .n-status { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+/* the status sits on the note-menu surface, stacked above the note pile (#101); the surface adds no line height */
+.foot .n-status { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.foot .n-status::before { content: ''; position: absolute; z-index: -1; inset: -5px -10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); box-shadow: 0 12px 28px -8px rgba(0, 0, 0, .45); }
+.foot .n-status .n-msg, .foot .n-status .n-undo { background: none; }
 .foot .n-status[hidden] { display: none; }
 .foot .n-msg { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .foot .n-undo { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
