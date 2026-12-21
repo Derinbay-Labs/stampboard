@@ -91,6 +91,21 @@ Claude Code keeps under `~/.claude/sessions/` (or `CLAUDE_CONFIG_DIR`) and each 
 server. These files are not a documented Claude Code interface, so a future version may change
 them; the section then stays hidden.
 
+Each card also links the GitHub issue the session works on, as `repo#number — title`, when it can
+tell. The repository comes from the `origin` remote of the session's folder (`git -C <folder>`).
+The issue comes from, in order:
+
+1. the branch name, such as `feat/709-device-shots` or `709-device-shots`;
+2. a worktree folder named `worktrees/<repo>-709`;
+3. otherwise, the repository's one open issue whose latest `Status:` comment by an owner, member
+   or collaborator says `Status: running`, when exactly one session works in that repository.
+   This covers a lead that runs from the repository root on the default branch; the panel reads
+   the last five comments with the open issues it already lists, and keeps only the status word.
+
+A subagent shows its own issue when its description names an open issue of the session's
+repository as `#N`; otherwise it works on its session's issue. When no issue can be found, the
+card shows nothing extra.
+
 To include another machine, add it to `agentHosts`. Every 30 seconds the server runs
 `ssh -o BatchMode=yes <host> sh -s` and sends a short POSIX shell script that prints the same
 files; the machine needs only `sh`, not Node. ssh must already sign in with a key, because the
@@ -102,7 +117,7 @@ panel never answers a password prompt. A machine that does not answer is shown a
 - The server reads the GitHub token with `gh auth token` and keeps it to itself. The token never reaches the browser.
 - The page loads nothing from third parties, sends a restrictive Content Security Policy and cannot be embedded in a frame.
 - The panel only reads from GitHub. It never writes.
-- The Agents section reads only Claude Code's session status files, and over ssh only to the machines in `agentHosts`.
+- The Agents section reads only Claude Code's session status files and the branch and `origin` remote of each session's folder, and over ssh only to the machines in `agentHosts`.
 
 ## License
 
@@ -139,7 +154,11 @@ kalırsa `gh` ile oturum açtığınız hesap taranır. Diğer anahtarlar yukar�
 
 **Ajanlar:** Claude Code kullanıyorsanız panel çalışan oturumları ve bitmemiş alt ajanlarını
 listeler. Yalnızca `~/.claude/sessions/` altındaki durum dosyalarını ve alt ajanların
-`.meta.json` dosyalarını okur; transcript, prompt ya da ortam değişkeni okumaz. Başka bir makineyi
+`.meta.json` dosyalarını, bir de oturum klasörünün git dalını ve `origin` adresini okur;
+transcript, prompt ya da ortam değişkeni okumaz. Her kart, oturumun üzerinde çalıştığı GitHub
+issue'sunu `repo#numara — başlık` olarak bağlar: önce dal adından (`feat/709-...`), sonra
+`worktrees/<repo>-709` klasöründen, yoksa depodaki tek `Status: running` yorumlu açık issue'dan.
+Bulunamazsa kartta fazladan bir şey görünmez. Başka bir makineyi
 eklemek için `agentHosts` listesine yazın (`"build-box"` ya da
 `{ "name": "mac", "ssh": "ben@mac.local" }`). Sunucu 30 saniyede bir anahtarla ssh bağlantısı
 kurar ve küçük bir POSIX shell betiği çalıştırır; karşı makinede Node gerekmez. Yanıt vermeyen

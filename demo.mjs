@@ -110,6 +110,8 @@ export function demoSnapshot() {
     issue('web', 146, 'Empty state for the invoices table', { updated: 6000, labels: ['design'] }),
   ];
   const now = new Date().toISOString();
+  const api212 = { repo: 'acme/api', number: 212, title: 'Retry failed webhook deliveries', url: 'https://github.com/acme/api/issues/212' };
+  const web138 = { repo: 'acme/web', number: 138, title: 'Billing: invoice history', url: 'https://github.com/acme/web/issues/138' };
   return {
     loading: false,
     updatedAt: now,
@@ -142,27 +144,27 @@ export function demoSnapshot() {
       ],
       sessions: [
         {
-          host: 'laptop', name: 'invoice-webhooks', agent: null, status: 'busy', cwd: 'acme/api',
+          host: 'laptop', name: 'invoice-webhooks', agent: null, status: 'busy', cwd: 'worktrees/api-212',
           startedAt: ago(42), updatedAt: ago(0.2),
+          issue: api212,
           subagents: [
-            { type: 'Explore', description: 'Find webhook retry code', model: null, background: false, updatedAt: ago(0.5) },
-            { type: 'code-reviewer', description: 'Review the webhook PR', model: 'sonnet', background: true, updatedAt: ago(3) },
+            { type: 'Explore', description: 'Find webhook retry code', model: null, background: false, updatedAt: ago(0.5), issue: api212 },
+            { type: 'code-reviewer', description: 'Review the webhook PR', model: 'sonnet', background: true, updatedAt: ago(3), issue: api212 },
           ],
         },
-        { host: 'laptop', name: 'docs-quick-start', agent: null, status: 'idle', cwd: 'acme/docs', startedAt: ago(180), updatedAt: ago(25), subagents: [] },
+        { host: 'laptop', name: 'docs-quick-start', agent: null, status: 'idle', cwd: 'acme/docs', startedAt: ago(180), updatedAt: ago(25), issue: null, subagents: [] },
         {
           host: 'build-box', name: 'release-lead', agent: 'team-lead', status: 'busy', cwd: 'acme/web', startedAt: ago(95), updatedAt: ago(1),
+          issue: web138,
           subagents: [
-            { type: 'web-developer', description: 'Billing page empty states', model: 'sonnet', background: true, updatedAt: ago(1) },
-            { type: 'web-developer', description: 'Invoice table pagination', model: 'sonnet', background: true, updatedAt: ago(2) },
-            { type: 'backend-developer', description: 'Proration endpoint', model: 'sonnet', background: true, updatedAt: ago(1) },
-            { type: 'code-reviewer', description: 'Review billing PR #141', model: 'opus', background: false, updatedAt: ago(4) },
-            { type: 'qa-engineer', description: 'Verify the billing slice', model: 'sonnet', background: true, updatedAt: ago(6) },
-            { type: 'Explore', description: 'Find the chart library usages', model: null, background: false, updatedAt: ago(8) },
-            { type: 'ux-designer', description: 'Invoice history spec', model: 'opus', background: true, updatedAt: ago(9) },
+            { type: 'web-developer', description: 'Billing page empty states', model: 'sonnet', background: true, updatedAt: ago(1), issue: web138 },
+            { type: 'web-developer', description: 'Invoice table pagination', model: 'sonnet', background: true, updatedAt: ago(2), issue: web138 },
+            { type: 'backend-developer', description: '#140 proration endpoint', model: 'sonnet', background: true, updatedAt: ago(1), issue: { repo: 'acme/web', number: 140, title: 'Proration endpoint for mid-cycle plan changes', url: 'https://github.com/acme/web/issues/140' } },
+            { type: 'code-reviewer', description: 'Review billing PR #141', model: 'opus', background: false, updatedAt: ago(4), issue: web138 },
+            { type: 'qa-engineer', description: 'Verify the billing slice', model: 'sonnet', background: true, updatedAt: ago(6), issue: web138 },
           ],
         },
-        { host: 'build-box', name: 'infra-runners', agent: null, status: 'idle', cwd: 'acme/infra', startedAt: ago(300), updatedAt: ago(40), subagents: [] },
+        { host: 'build-box', name: 'infra-runners', agent: null, status: 'idle', cwd: 'acme/infra', startedAt: ago(300), updatedAt: ago(40), issue: null, subagents: [] },
       ],
     },
     now,

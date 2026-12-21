@@ -1,7 +1,8 @@
 // Active Claude Code sessions and their subagents, on this machine and (opt-in) on other machines over ssh.
 // Reads only the small status files Claude Code keeps for each session (`~/.claude/sessions/<pid>.json`) and
-// each subagent's `<id>.meta.json`; never a transcript, a prompt or an environment. The format is not a
-// documented interface, so anything unexpected is skipped and the panel hides the section.
+// each subagent's `<id>.meta.json`, plus the branch and `origin` remote of the session's folder (`git -C`), never
+// a transcript, a prompt or an environment. The format is not a documented interface, so anything unexpected is
+// skipped and the panel hides the section.
 
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { execFile, spawn } from 'node:child_process';
@@ -32,6 +33,12 @@ for f in "$d"/sessions/*.json; do
   echo "==S"
   cat "$f"
   echo
+  w=$(sed -n 's/.*"cwd" *: *"\\([^"]*\\)".*/\\1/p' "$f" | head -n 1 | tr -s '\\\\' '/')
+  if [ -n "$w" ] && [ -d "$w" ]; then
+    b=$(git -C "$w" rev-parse --abbrev-ref HEAD 2>/dev/null)
+    u=$(git -C "$w" config --get remote.origin.url 2>/dev/null)
+    echo "==G \${b:--} \${u:--}"
+  fi
   sid=$(sed -n 's/.*"sessionId" *: *"\\([0-9A-Za-z-]*\\)".*/\\1/p' "$f" | head -n 1)
   [ -n "$sid" ] || continue
   for m in "$d"/projects/*/"$sid"/subagents/*.meta.json; do
@@ -54,8 +61,63 @@ function iso(v) {
 // The last two folders are enough to recognise a project; the full path would mostly repeat the home folder.
 const cwdTail = (cwd) => (typeof cwd === 'string' ? cwd.split(/[\\/]+/).filter(Boolean).slice(-2).join('/') : null);
 
-// Only these fields leave the server; the session id, socket paths and anything else stay behind.
-function toSession(host, s, subs) {
+// ---------- Which issue a session works on ----------
+// Sources, most reliable first: the branch name (`feat/709-device-shots`, `709-device-shots`), then a worktree folder
+// (`worktrees/netpano-709`), then (in attachIssues) the latest `Status: running` comment on an open issue of the repo.
+
+// "git@github.com:owner/repo.git", "https://github.com/owner/repo" -> "owner/repo"
+export function repoOfRemote(url) {
+  const m = typeof url === 'string' && url.trim().match(/github\.com[:/]+([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i);
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+const BRANCH_ISSUE = /^(?:(?:feat|feature|fix|bugfix|hotfix|chore|docs|refactor|test|tests|ci|perf|build|style|issue)\/)?(?:issue-)?(\d{1,7})(?:[-_/]|$)/i;
+
+export function issueOfGit(cwd, branch) {
+  const b = typeof branch === 'string' && branch !== 'HEAD' ? branch.match(BRANCH_ISSUE) : null;
+  if (b) return Number(b[1]);
+  const parts = typeof cwd === 'string' ? cwd.split(/[\\/]+/).filter(Boolean) : [];
+  const w = parts.length >= 2 && parts[parts.length - 2].toLowerCase() === 'worktrees' ? parts[parts.length - 1].match(/-(\d{1,7})$/) : null;
+  return w ? Number(w[1]) : null;
+}
+
+// sessions: from the watcher; issues: the open issues the server lists, each with `agentStatus` (the status word of
+// its latest `Status:` comment by a member or collaborator). Gives each session and subagent `issue`:
+// { repo, number, title, url } or null. A session with no issue from git takes the repo's one issue whose agent status
+// is running, when it is the repo's only such session (a lead runs from the repo root on the default branch). A subagent
+// takes an open issue its description names as `#N` in the session's repo, else the session's issue.
+export function attachIssues(sessions, issues) {
+  const open = new Map();
+  const running = new Map();
+  for (const i of Array.isArray(issues) ? issues : []) {
+    if (!i || typeof i.repo !== 'string') continue;
+    const repo = i.repo.toLowerCase();
+    open.set(`${repo}#${i.number}`, i);
+    if (i.agentStatus === 'running') running.set(repo, [...(running.get(repo) || []), i]);
+  }
+  const ref = (repo, number) => {
+    const i = open.get(`${repo.toLowerCase()}#${number}`);
+    return i ? { repo: i.repo, number, title: i.title || null, url: i.url } : { repo, number, title: null, url: `https://github.com/${repo}/issues/${number}` };
+  };
+  const loose = new Map(); // repo -> sessions with no issue from git
+  for (const s of sessions) if (s.repo && !s.issueNumber) loose.set(s.repo.toLowerCase(), [...(loose.get(s.repo.toLowerCase()) || []), s]);
+  return sessions.map(({ repo, issueNumber, ...s }) => {
+    let issue = repo && issueNumber ? ref(repo, issueNumber) : null;
+    const key = repo ? repo.toLowerCase() : null;
+    if (!issue && key && loose.get(key)?.length === 1 && running.get(key)?.length === 1) issue = ref(repo, running.get(key)[0].number);
+    const subagents = (s.subagents || []).map((a) => {
+      const own = key && String(a.description || '').match(/#(\d{1,7})\b/);
+      return { ...a, issue: own && open.has(`${key}#${own[1]}`) ? ref(repo, Number(own[1])) : issue };
+    });
+    return { ...s, issue, subagents };
+  });
+}
+
+// Only these fields leave the server; the session id, socket paths and anything else stay behind. repo and
+// issueNumber are read by attachIssues, which replaces them with `issue`.
+function toSession(host, s, subs, git = {}) {
+  const repo = repoOfRemote(git.remote);
+  const number = repo ? issueOfGit(s.cwd, git.branch) : null;
   return {
     host,
     name: str(s.name) || cwdTail(s.cwd) || 'claude',
@@ -64,6 +126,8 @@ function toSession(host, s, subs) {
     cwd: cwdTail(s.cwd),
     startedAt: iso(s.startedAt),
     updatedAt: iso(s.statusUpdatedAt ?? s.updatedAt),
+    repo,
+    issueNumber: number,
     subagents: subs
       .filter((a) => a.meta.finished !== true && a.mtimeMs && Date.now() - a.mtimeMs < SUBAGENT_MAX_AGE_MS)
       .map((a) => ({
@@ -93,6 +157,21 @@ const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(),
 const run = (cmd, args) => new Promise((resolve) => {
   execFile(cmd, args, { windowsHide: true, timeout: 10000, maxBuffer: 4 * MAX_OUTPUT }, (err, stdout) => resolve(err ? '' : String(stdout)));
 });
+
+// cwd -> { at, branch, remote }: a session's folder rarely changes branch, so git runs at most every 30 s per folder
+const gitCache = new Map();
+async function localGit(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return {};
+  const hit = gitCache.get(cwd);
+  if (hit && Date.now() - hit.at < REMOTE_EVERY_MS) return hit;
+  const [branch, remote] = await Promise.all([
+    run('git', ['-C', cwd, 'rev-parse', '--abbrev-ref', 'HEAD']),
+    run('git', ['-C', cwd, 'config', '--get', 'remote.origin.url']),
+  ]);
+  const v = { at: Date.now(), branch: branch.trim() || null, remote: remote.trim() || null };
+  gitCache.set(cwd, v);
+  return v;
+}
 
 // pid -> process name without folder or .exe, for every process of this machine
 async function processNames() {
@@ -152,7 +231,7 @@ async function localSessions(host) {
     const s = parseJson(await readFile(path.join(dir, 'sessions', f), 'utf8').catch(() => ''));
     if (!s) continue;
     const subs = typeof s.sessionId === 'string' && /^[\w-]+$/.test(s.sessionId) ? await localSubagents(dir, s.sessionId) : [];
-    sessions.push(toSession(host, s, subs));
+    sessions.push(toSession(host, s, subs, await localGit(s.cwd)));
   }
   return sessions;
 }
@@ -185,23 +264,28 @@ function sshProbe(target) {
   });
 }
 
-// Output: "==S" + a session file, then "==A <session id> <mtime seconds>" + a subagent meta file per live subagent.
-function parseProbe(host, text) {
+// Output: "==S" + a session file, then "==G <branch> <origin url>" (each "-" when unknown) when its folder exists,
+// then "==A <session id> <mtime seconds>" + a subagent meta file per live subagent.
+export function parseProbe(host, text) {
   const sessions = [];
   let current = null;
   for (const block of text.split(/^==/m).slice(1)) {
     const nl = block.indexOf('\n');
     const head = (nl < 0 ? block : block.slice(0, nl)).trim().split(/\s+/);
+    if (head[0] === 'G') {
+      if (current) current.git = { branch: head[1] && head[1] !== '-' ? head[1] : null, remote: head[2] && head[2] !== '-' ? head[2] : null };
+      continue;
+    }
     const body = parseJson(nl < 0 ? '' : block.slice(nl + 1));
     if (!body) continue;
     if (head[0] === 'S') {
-      current = { s: body, subs: [] };
+      current = { s: body, subs: [], git: {} };
       sessions.push(current);
     } else if (head[0] === 'A' && current && head[1] === current.s.sessionId) {
       current.subs.push({ meta: body, mtimeMs: Number(head[2]) * 1000 || 0 });
     }
   }
-  return sessions.map(({ s, subs }) => toSession(host, s, subs));
+  return sessions.map(({ s, subs, git }) => toSession(host, s, subs, git));
 }
 
 // ---------- Polling ----------
@@ -222,7 +306,8 @@ export function agentHosts(list) {
   return hosts;
 }
 
-export function createAgentWatcher(config) {
+// issues(): the server's current open issues, for attachIssues
+export function createAgentWatcher(config, issues = () => []) {
   const localName = os.hostname().split('.')[0].toLowerCase();
   const hosts = agentHosts(config.agentHosts);
   const results = new Map(); // host name -> { name, ok, error, sessions, checkedAt }
@@ -260,7 +345,7 @@ export function createAgentWatcher(config) {
     // Hosts with no Claude Code and no error are left out, so a machine without it shows nothing.
     snapshot() {
       const list = [...results.values()].filter((r) => r.present || !r.ok);
-      return { hosts: list.map(({ name, ok, error, checkedAt }) => ({ name, ok, error, checkedAt })), sessions: list.flatMap((r) => r.sessions) };
+      return { hosts: list.map(({ name, ok, error, checkedAt }) => ({ name, ok, error, checkedAt })), sessions: attachIssues(list.flatMap((r) => r.sessions), issues()) };
     },
   };
 }
