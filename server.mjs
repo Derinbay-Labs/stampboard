@@ -428,7 +428,7 @@ const ISSUE_FIELDS = `... on Issue {
   repository { nameWithOwner url }
   labels(first: 8) { nodes { name } }
   assignees(first: 3) { nodes { login } }
-  comments { totalCount }
+  comments(last: 5) { totalCount nodes { body authorAssociation } }
 }`;
 
 const searchQuery = (fields) => `query($q: String!, $after: String) {
@@ -517,6 +517,17 @@ function toPr(n) {
   };
 }
 
+// The status word of the latest `Status: <word>` comment (an agent's handoff, see agents.mjs attachIssues) by someone
+// the repo trusts; anyone can comment on a public repo. Only the word leaves the server, never a comment body.
+const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+function agentStatusOf(n) {
+  for (const c of [...(n.comments?.nodes || [])].reverse()) {
+    const m = c && TRUSTED.has(c.authorAssociation) && String(c.body || '').trimStart().match(/^Status:\s*([A-Za-z]+)/);
+    if (m) return m[1].toLowerCase();
+  }
+  return null;
+}
+
 function toIssue(n) {
   const labels = labelsOf(n);
   const lower = labels.map((l) => l.toLowerCase());
@@ -530,6 +541,7 @@ function toIssue(n) {
     labels,
     assignees: (n.assignees?.nodes || []).map((a) => a.login),
     comments: n.comments?.totalCount || 0,
+    agentStatus: agentStatusOf(n),
     createdAt: n.createdAt,
     updatedAt: n.updatedAt,
     seal: config.sealLabels.find((s) => lower.includes(s)) || null, // the first configured label it carries
@@ -714,7 +726,7 @@ server.listen(config.port, '127.0.0.1', () => {
   console.log(`Scanning: ${config.owners.join(', ') || 'the signed-in gh account'}  |  refresh: Actions every ${config.intervalSeconds} s, pull requests and issues every 60 s`);
   loop();
   workLoop();
-  agents = createAgentWatcher(config);
+  agents = createAgentWatcher(config, () => work.issues);
   agents.start(config.intervalSeconds * 1000);
 });
 
