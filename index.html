@@ -386,6 +386,18 @@ h1 { margin: 0; font-weight: 700; font-stretch: 72%; font-size: 40px; line-heigh
 .foot .n-undo { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .notes { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
 .notes[hidden] { display: none; }
+/* minimised (#109): the layer keeps its layout, so text is still measured, but takes no focus, pointer or screen reader */
+.notes.min { visibility: hidden; }
+/* one small paper per note inside the button; <i>, because .foot span paints the page colour */
+.foot .mini { position: relative; flex: none; height: 12px; background: none; }
+.foot .mini[hidden] { display: none; }
+.foot .mini i { position: absolute; top: 0; box-sizing: border-box; width: 12px; height: 12px; border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); border-radius: 1px; --nc: var(--nc-yellow); background: color-mix(in srgb, var(--nc) var(--note-mix, 100%), var(--note-base, #1f1d19)); }
+.foot .mini i[data-c="pink"] { --nc: var(--nc-pink); }
+.foot .mini i[data-c="mint"] { --nc: var(--nc-mint); }
+.foot .mini i[data-c="blue"] { --nc: var(--nc-blue); }
+.foot .mini i[data-c="orange"] { --nc: var(--nc-orange); }
+@media (max-width: 1366px) { .foot { column-gap: 12px; } .foot .nctl { gap: 12px; } } /* keeps the third button on the footer's one line at 1280 */
+@media (max-width: 720px) { .foot .nctl { flex-wrap: wrap; justify-content: flex-end; row-gap: 16px; } }
 body.placing, body.placing * { cursor: crosshair !important; }
 .note { position: absolute; width: 240px; height: 216px; display: grid; grid-template-rows: 28px minmax(0, 1fr); color: var(--note-ink); pointer-events: none; transform: rotate(var(--a, 0deg)); transform-origin: 50% 50%;
   --nc: var(--nc-yellow); --note: color-mix(in srgb, var(--nc) var(--note-mix, 100%), var(--note-base, #1f1d19));
@@ -533,7 +545,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="reset" id="resetLayout" data-t="resetLayout" hidden></button><span class="nctl"><button type="button" class="fbtn" id="newNote" aria-disabled="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 2.5h6.5l3.5 3.5v7.5H3z"/><path d="M8 7.2v4M6 9.2h4"/></svg><span data-t="newNote"></span></button><button type="button" class="fbtn" id="gatherNotes" aria-disabled="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="6.5" width="11" height="7" rx="1"/><path d="M4.5 3.8h7"/></svg><span data-t="gatherNotes"></span><span class="n-ct" id="gatherCount"></span></button><span class="n-status" id="nStatus" role="status" aria-live="polite" hidden></span></span><span id="foot" class="contents"></span></footer>
+  <footer class="foot"><button type="button" class="reset" id="resetLayout" data-t="resetLayout" hidden></button><span class="nctl"><button type="button" class="fbtn" id="newNote" aria-disabled="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 2.5h6.5l3.5 3.5v7.5H3z"/><path d="M8 7.2v4M6 9.2h4"/></svg><span data-t="newNote"></span></button><button type="button" class="fbtn" id="gatherNotes" aria-disabled="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="6.5" width="11" height="7" rx="1"/><path d="M4.5 3.8h7"/></svg><span data-t="gatherNotes"></span><span class="n-ct" id="gatherCount"></span></button><button type="button" class="fbtn" id="minNotes" aria-disabled="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path></path></svg><span class="n-min-lbl"></span><span class="mini" aria-hidden="true" hidden></span></button><span class="n-status" id="nStatus" role="status" aria-live="polite" hidden></span></span><span id="foot" class="contents"></span></footer>
   <div class="sr" id="rzLive" role="status" aria-live="polite"></div>
   <div class="sr" id="notesLive" role="status" aria-live="polite"></div>
 </div>
@@ -650,7 +662,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
       tipFold: 'Daralt', tipUnfold: 'Aç', tipEnlarge: 'Büyüt: iki kat yer',
       noRoom: 'Daha fazla yer yok', showsAll: 'Tümü zaten görünüyor', lastOpen: 'Bir bölüm açık kalır',
       resetLayout: 'Düzeni sıfırla', layoutReset: 'Düzen sıfırlandı', enlarged: (name) => `${name} büyütüldü`,
-      notes: 'Notlar', newNote: 'Yeni not', gatherNotes: 'Notları topla',
+      notes: 'Notlar', newNote: 'Yeni not', gatherNotes: 'Notları topla', minNotes: 'Notları küçült', restoreNotes: 'Notları büyüt', notesMinimised: 'Notlar küçültüldü.', notesRestored: 'Notlar büyütüldü.',
       noteGroup: (t) => `Not: ${t}`, deleteNote: (t) => `Notu sil: ${t}`,
       noteText: 'Not metni', notePlaceholder: 'Bir düşünce yaz…', moveHint: 'Alt+ok tuşları taşır · Shift daha uzağa', moveItem: 'Taşı',
       placeHint: 'Notun gideceği yere tıkla. Esc vazgeçer.', notePlaced: 'Not yerleşti.', noteDeleted: 'Not silindi.', undo: 'Geri al',
@@ -758,7 +770,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
       tipFold: 'Fold', tipUnfold: 'Unfold', tipEnlarge: 'Enlarge: twice the room',
       noRoom: 'No more room', showsAll: 'Shows everything already', lastOpen: 'One section stays open',
       resetLayout: 'Reset layout', layoutReset: 'Layout reset', enlarged: (name) => `${name} enlarged`,
-      notes: 'Notes', newNote: 'New note', gatherNotes: 'Gather notes',
+      notes: 'Notes', newNote: 'New note', gatherNotes: 'Gather notes', minNotes: 'Minimise notes', restoreNotes: 'Restore notes', notesMinimised: 'Notes minimised.', notesRestored: 'Notes restored.',
       noteGroup: (t) => `Note: ${t}`, deleteNote: (t) => `Delete note: ${t}`,
       noteText: 'Note text', notePlaceholder: 'Write a thought…', moveHint: 'Alt+arrow keys move · Shift moves farther', moveItem: 'Move',
       placeHint: 'Click where the note goes. Escape cancels.', notePlaced: 'Note placed.', noteDeleted: 'Note deleted.', undo: 'Undo',
@@ -1868,6 +1880,8 @@ body.placing, body.placing * { cursor: crosshair !important; }
   let rest = []; // stored records this page could not read; written back unchanged
   let notesReady = false, notesStore = null, rawBad = null, rawKept = false, saveFailed = false;
   let placing = null, drag = null, suppressClick = false;
+  let minimised = false; // view state only (#109): it never changes a note record; kept per tab, under its own key
+  const MIN_KEY = `${NOTES_KEY}-min`;
   let saveTimer = 0, statusTimer = 0, placedTimer = 0, flipN = false;
   let transient = null; // { text, undo }
   const noteEls = new Map();
@@ -2012,7 +2026,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
   };
   document.addEventListener('selectionchange', caretSoon);
   notesEl.addEventListener('selectionchange', caretSoon, true); // Safari reports a textarea's selection on the element, not the document
-  const paintAll = () => { for (const n of notes) paintNote(n); notesEl.hidden = !notes.length; };
+  const paintAll = () => { for (const n of notes) paintNote(n); notesEl.hidden = !notes.length; drawMin(); };
 
   function buildNote(n) {
     const el = document.createElement('div');
@@ -2035,6 +2049,41 @@ body.placing, body.placing * { cursor: crosshair !important; }
     off(nb, !notesReady ? '' : full ? L.notesLimit : false);
     off(gb, !notesReady ? '' : notes.length ? false : L.noNotes);
     $('#gatherCount').textContent = notesReady ? num.format(notes.length) : '';
+    off($('#minNotes'), !notesReady ? '' : notes.length ? false : L.noNotes);
+    drawMin();
+  }
+
+  // The minimise button (#109): its label and icon say what a press does; while minimised it also holds one small paper per note.
+  function drawMin() {
+    const b = $('#minNotes'), mini = b.querySelector('.mini');
+    const on = minimised && notes.length > 0;
+    b.querySelector('.n-min-lbl').textContent = on ? L.restoreNotes : L.minNotes;
+    b.querySelector('svg path').setAttribute('d', on ? 'M8 10V3M5.2 5.8 8 3l2.8 2.8M3 13h10' : 'M8 2.5v7M5.2 6.7 8 9.5l2.8-2.8M3 13h10');
+    mini.hidden = !on;
+    const step = on && notes.length > 1 ? Math.min(7, 60 / (notes.length - 1)) : 0; // the stack stays within 72px
+    mini.style.width = `${12 + step * (notes.length - 1)}px`;
+    mini.replaceChildren(...(on ? notes.slice().sort((a, c) => effZ(a) - effZ(c)) : []).map((n, i) => {
+      const p = document.createElement('i');
+      p.dataset.c = n.color;
+      p.style.left = `${i * step}px`;
+      p.style.transform = `rotate(${[-9, 6, -3, 8][i % 4]}deg)`;
+      return p;
+    }));
+  }
+  function setMin(on) {
+    minimised = on;
+    notesEl.classList.toggle('min', on);
+    if (on) notesStore.set(MIN_KEY, '1'); else notesStore.remove(MIN_KEY);
+    drawMin();
+  }
+  const restoreNotes = () => { if (minimised) setMin(false); }; // before anything whose result must be seen
+  function toggleMin() {
+    if (minimised) { setMin(false); sayNotes(L.notesRestored); return; }
+    stopPlacing();
+    closeMenu(false);
+    $('#minNotes').focus(); // Safari does not focus a clicked button
+    setMin(true);
+    sayNotes(L.notesMinimised);
   }
 
   function drawStatus() {
@@ -2072,6 +2121,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
 
   function newNote() {
     if (!notesReady || notes.length >= NOTE.max) return;
+    restoreNotes();
     const { w, h } = vp();
     const slot = pileSlot(0, w, h);
     const a = anchorOf(slot.left, slot.top, w, h);
@@ -2123,6 +2173,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
   }
   function gather() {
     if (!notes.length) return;
+    restoreNotes();
     const before = notes.map((n) => ({ n, x: n.x, y: n.y, angle: n.angle }));
     const { w, h } = vp();
     const slots = messyPile(notes.length, w, h, Math.random);
@@ -2380,6 +2431,7 @@ body.placing, body.placing * { cursor: crosshair !important; }
   document.addEventListener('click', (e) => {
     if (!placing) return;
     if (e.detail === 0) return; // a keyboard activation has no place to put the note
+    if (e.target.closest('#minNotes')) return; // that press hides the notes and ends placing, it places nothing
     e.preventDefault(); e.stopPropagation();
     const n = byId(placing);
     stopPlacing();
@@ -2410,10 +2462,12 @@ body.placing, body.placing * { cursor: crosshair !important; }
 
   $('#newNote').addEventListener('click', () => { if ($('#newNote').getAttribute('aria-disabled') !== 'true') newNote(); });
   $('#gatherNotes').addEventListener('click', () => { if ($('#gatherNotes').getAttribute('aria-disabled') !== 'true') gather(); });
+  $('#minNotes').addEventListener('click', () => { if ($('#minNotes').getAttribute('aria-disabled') !== 'true') toggleMin(); });
   $('#nStatus').addEventListener('click', (e) => {
     if (!e.target.closest('.n-undo') || !transient || !transient.undo) return;
     const undo = transient.undo;
     setStatus(null);
+    restoreNotes();
     undo();
   });
   notesEl.setAttribute('aria-label', L.notes);
@@ -2427,6 +2481,8 @@ body.placing, body.placing * { cursor: crosshair !important; }
     notes = s.notes; rest = s.rest;
     if (s.bad) rawBad = notesStore.get(NOTES_KEY);
     for (const n of notes) known.add(n.id);
+    minimised = notesStore.get(MIN_KEY) === '1';
+    notesEl.classList.toggle('min', minimised);
     if (!demo) window.addEventListener('storage', (e) => { if (e.key === NOTES_KEY && e.storageArea === localStorage) mergeStored(true); });
     for (const n of notes) buildNote(n);
     paintAll(); syncCtl();
