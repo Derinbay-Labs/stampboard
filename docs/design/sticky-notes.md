@@ -82,7 +82,7 @@ state survives a reload (key `stampboard-notes-min`; the demo keeps it in memory
 between tabs; the papers still follow notes changed in another tab. New note, Gather notes and both
 Undo actions restore first. Pressing it ends Move and closes the note menu, and focus stays on the
 button. With no notes it is disabled with "No notes yet". There is no animation. In windows 720px
-wide or less the footer's note controls wrap; at 1366px or less the footer's gaps are a little tighter.
+wide or less the footer's note controls wrap.
 
 **Pass-through layer.** The notes layer takes no pointer events; only a note's own parts do (and
 the paper and the dog-ear never do), so clicks and text selection reach the board between notes.
@@ -282,7 +282,7 @@ drawer is open with the four notes in it, and focus is on its close button.
 - An empty note is discarded on blur without a message.
 - Gather uses the same status pattern ("4 notes gathered." · Undo).
 - A shown status sits on the note-menu surface (`--sheet`, a `--rule` border, 6px radius and the
-  menu's shadow), drawn outside its text so the footer keeps one line. It is part of the controls at
+  menu's shadow), drawn outside its text so the surface adds no height to the footer. It is part of the controls at
   `z-index: 60` (section 5.5), so a gathered pile never cuts into the message or Undo (#101).
 
 ### 5.4 Moving: mouse, single click and keyboard
@@ -335,7 +335,9 @@ drawer is open with the four notes in it, and focus is on its close button.
   folded section simply stays where it is, now over whatever fills that space.
 - No #72 option folds or moves the footer; each only adds Reset layout at its start. Option 1's controls therefore never move.
 - **Reset layout:** #72 puts its Reset layout button at the start of the footer. Option 1's buttons
-  are at the end, before the credit. The footer measured one line (17px) with both, in TR at 1633x930, also while the gather status shows. With the third button (#109) and demo data, EN and TR, 50 notes: one line from 1280 wide with the notes open and no status; from about 1400 while minimised; the gather status needs about 1490 open and 1560 minimised, below which the footer takes a second line.
+  are at the end, before the credit. The footer is one line on wide
+  windows and wraps to a second line on narrower ones, sooner while minimised, with the Gather
+  status or with Reset layout showing.
 - Section 5.5's `z-index: 50` sits above every #72 control (spines, bars, shelf), so the order is
   the same whichever option wins.
 

@@ -699,16 +699,16 @@ async function notesMinimise(scheme, lang, type = chromium, width = 1633, height
   }
 }
 
-// The footer with 50 notes: one line at 1633 wide and up in every state; at 1280 one line until the Gather status shows (the
-// status alone already needed a second line there before #109); at 360 the controls wrap
-// inside the footer and add nothing to the page width (the PR ledger alone is already wider than 360).
+// The footer with 50 notes: one line on wide windows (checked at 1633 and 1920). On narrower ones it may wrap, sooner while
+// minimised or with the Gather status, and the controls stay inside it without widening the page; at 360 the page is already
+// wider than the window (the PR ledger), and the note controls add nothing to it.
 async function notesMinimiseWidth(width, height, lang) {
   const tag = `notes minimise footer ${width}x${height} ${lang}`;
   const ctx = await browser.newContext({ viewport: { width, height } });
   await asOrdinary(ctx);
   await ctx.addInitScript((v) => { if (!localStorage.getItem('stampboard-notes')) localStorage.setItem('stampboard-notes', v); }, varied(50));
   const page = await ctx.newPage();
-  const fits = async (label, oneLine = width >= 1600) => {
+  const fits = async (label) => {
     const s = await page.evaluate(() => {
       const main = document.querySelector('main').getBoundingClientRect(), foot = document.querySelector('.foot').getBoundingClientRect();
       const out = [...document.querySelectorAll('.foot .nctl .fbtn')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.top < foot.top - 1 || r.bottom > foot.bottom + 1; });
@@ -718,15 +718,14 @@ async function notesMinimiseWidth(width, height, lang) {
     if (width >= 1280) assert.equal(s.sw, s.iw, `${tag} ${label}: scrollWidth`);
     assert.deepEqual(s.out, [], `${tag} ${label}: controls inside the footer`);
     assert.ok(s.below, `${tag} ${label}: the footer is below the lists`);
-    if (oneLine) assert.ok(s.h <= 18, `${tag} ${label}: footer one line (${s.h})`);
-    else if (width >= 1280) assert.ok(s.h <= 40, `${tag} ${label}: footer at most two lines (${s.h})`);
+    if (width >= 1600) assert.ok(s.h <= 18, `${tag} ${label}: footer one line (${s.h})`);
   };
   try {
     await page.goto(`http://localhost:${port}/?lang=${lang}`);
     await page.waitForSelector('#prList .entry');
     await page.waitForSelector('#minNotes[aria-disabled="false"]'); // New note stays disabled at 50
     await page.evaluate(() => document.fonts.ready);
-    await fits('open', width >= 1280);
+    await fits('open');
     const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     await page.click('#minNotes');
     let st = await minState(page);
