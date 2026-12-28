@@ -71,6 +71,19 @@ offset and a -8 to +8 degree tilt, animated for about half a second; a messy pil
 staircase. A click or drag on a note in the pile pulls it out and to the front. Positions, angles
 and the stacking order are saved, and Undo restores the old positions and angles.
 
+**Minimise and restore (#109).** A third footer button, after Gather notes, hides every note at
+once and brings them back. Its label and icon say what a press does: **Minimise notes** (arrow down
+to a line) or **Restore notes** (arrow up); it has no `aria-pressed`, and the result is announced.
+While minimised the button also holds one 12px paper per note, in the note's colour, tilted,
+overlapping, at most 72px wide in all, hidden from screen readers and carrying no text. The notes
+layer is `visibility: hidden`, so no note covers the page or takes focus or a click. This is view
+state only: no note record changes, so every note returns to its place, size, angle and order. The
+state survives a reload (key `stampboard-notes-min`; the demo keeps it in memory) and is not synced
+between tabs; the papers still follow notes changed in another tab. New note, Gather notes and both
+Undo actions restore first. Pressing it ends Move and closes the note menu, and focus stays on the
+button. With no notes it is disabled with "No notes yet". There is no animation. In windows 720px
+wide or less the footer's note controls wrap.
+
 **Pass-through layer.** The notes layer takes no pointer events; only a note's own parts do (and
 the paper and the dog-ear never do), so clicks and text selection reach the board between notes.
 
@@ -269,7 +282,7 @@ drawer is open with the four notes in it, and focus is on its close button.
 - An empty note is discarded on blur without a message.
 - Gather uses the same status pattern ("4 notes gathered." · Undo).
 - A shown status sits on the note-menu surface (`--sheet`, a `--rule` border, 6px radius and the
-  menu's shadow), drawn outside its text so the footer keeps one line. It is part of the controls at
+  menu's shadow), drawn outside its text so the surface adds no height to the footer. It is part of the controls at
   `z-index: 60` (section 5.5), so a gathered pile never cuts into the message or Undo (#101).
 
 ### 5.4 Moving: mouse, single click and keyboard
@@ -322,7 +335,9 @@ drawer is open with the four notes in it, and focus is on its close button.
   folded section simply stays where it is, now over whatever fills that space.
 - No #72 option folds or moves the footer; each only adds Reset layout at its start. Option 1's controls therefore never move.
 - **Reset layout:** #72 puts its Reset layout button at the start of the footer. Option 1's buttons
-  are at the end, before the credit. The footer measured one line (17px) with both, in TR at 1633x930, also while the gather status shows.
+  are at the end, before the credit. The footer is one line on wide
+  windows and wraps to a second line on narrower ones, sooner while minimised, with the Gather
+  status or with Reset layout showing.
 - Section 5.5's `z-index: 50` sits above every #72 control (spines, bars, shelf), so the order is
   the same whichever option wins.
 
@@ -337,7 +352,7 @@ not added; see section 12.
 
 | State | Notes layer | Controls |
 |---|---|---|
-| Empty (no notes) | Nothing renders; the page is unchanged. | New note enabled. Gather shows count 0 and is disabled with "No notes yet" (Option 3's tab still opens an empty drawer that says "No notes yet. New note adds one."). |
+| Empty (no notes) | Nothing renders; the page is unchanged. | New note enabled. Gather shows count 0 and is disabled with "No notes yet", as is Minimise notes (#109) (Option 3's tab still opens an empty drawer that says "No notes yet. New note adds one."). |
 | Loading | Browser storage: notes render with the page, before the first GitHub scan. File store: notes appear when the local read returns; until then New note is disabled for at most that read. | Gather disabled until loaded. |
 | Error: storage unavailable or full | The note keeps its text in memory and its header shows "Not saved" with a warning icon, in `--note-ink` (`--seal` on `--note` is only 4.3:1 light and 4.1:1 dark, below 4.5:1). Saving retries on the next edit. Nothing typed is dropped silently. | The status line says "Notes can't be saved on this machine. Copy the text before closing the tab." and stays until a save succeeds. |
 | Partial data | A stored note with an invalid position is clamped (section 5.6). An unreadable record is skipped and kept unchanged in storage. | Count excludes skipped records. |
@@ -421,7 +436,9 @@ Every string goes into `STRINGS`. "Not" is the Turkish for note; the accusative 
 | `notesGathered(n)` | `${n} not toplandı.` | `${n} notes gathered.` / `1 note gathered.` | Option 1 status |
 | `notesLinedUp(n)` | `${n} not dizildi.` | `${n} notes lined up.` / `1 note lined up.` | Option 2 status |
 | `notesInDrawer(n)` | `${n} not çekmecede.` | `${n} notes in the drawer.` / `1 note in the drawer.` | Option 3 status |
-| `noNotes` | `Henüz not yok` | `No notes yet` | Disabled gather reason |
+| `minNotes` / `restoreNotes` | `Notları küçült` / `Notları büyüt` | `Minimise notes` / `Restore notes` | Third footer button (#109) |
+| `notesMinimised` / `notesRestored` | `Notlar küçültüldü.` / `Notlar büyütüldü.` | `Notes minimised.` / `Notes restored.` | Live region (#109) |
+| `noNotes` | `Henüz not yok` | `No notes yet` | Disabled Gather and Minimise reason |
 | `notesLimit` | `En fazla 50 not olur. Yenisi için birini sil.` | `50 notes is the limit. Delete one to add another.` | Disabled New note reason |
 | `notSaved` | `Kaydedilmedi` | `Not saved` | Note header, error |
 | `saveFailed` | `Notlar bu makineye kaydedilemiyor. Sekmeyi kapatmadan önce metni kopyala.` | `Notes can't be saved on this machine. Copy the text before closing the tab.` | Status line, error |
@@ -452,9 +469,9 @@ The count `n` uses the page's `Intl.NumberFormat` (`tr-TR` or `en-US`).
   spot) and with the keyboard.
 - **Focus order:**
   1. The page as today, through the footer.
-  2. Option 1's New note and Gather notes, which are in the footer; Option 2's buttons, which are in
+  2. Option 1's New note, Gather notes and Minimise notes (#109), which are in the footer; Option 2's buttons, which are in
      the board tools after EN/TR; Option 3's tab, which comes after the footer.
-  3. Then the notes in creation order; within a note, the text only (#83).
+  3. Then the notes in creation order; within a note, the text only (#83). Minimised notes (#109) are skipped.
   4. Option 3's drawer, when open, comes right after the tab. Closing it returns focus to Notes.
 
   A new note takes focus in its text. After Gather, focus stays on the gather control, except in
@@ -486,7 +503,7 @@ The count `n` uses the page's `Intl.NumberFormat` (`tr-TR` or `en-US`).
 - **New line after Resize (Option 1 wording):** "Notes: 240x216 sticky notes (five colours, five fonts) with a
   28px button-free header (#83) and plain paper. They float in a fixed layer
   above every section and move by drag, by Move in the menu then click, or by Alt+arrow keys in 24px grid steps (#83).
-  New note and Gather notes sit at the right end of the footer. Gather piles every note in the
+  New note, Gather notes and Minimise notes sit at the right end of the footer. Minimise hides the notes behind small papers in its button (#109). Gather piles every note in the
   bottom-right corner, in a messy pile. Note text stays on this machine and is never logged or
   sent (`docs/design/sticky-notes.md` §5.1)."
 - **Line 13 (Signature):** "Its stamp animation is the only motion" holds for the board; the notes' lift and Gather animate only when motion is allowed (#81).

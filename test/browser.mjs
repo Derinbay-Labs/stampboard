@@ -507,6 +507,248 @@ async function notesStatusAbovePile(count, scheme, lang, width, height) {
   }
 }
 
+// Minimise and restore (#109): one footer button hides every note behind small papers and brings each back exactly.
+// The seeded string is indented on purpose: any write of the notes would store it compactly, so equality proves none.
+const varied = (count) => JSON.stringify({ v: 2, notes: Array.from({ length: count }, (_, i) => ({
+  id: `k${i}`, text: `Sample note ${i}\nsecond line`, x: { e: 'l', o: 48 + (i % 5) * 264 }, y: { e: 't', o: 160 + Math.floor(i / 5) * 24 }, z: i, // the first five do not overlap
+  angle: [-3, 2, 0, 4, -1][i % 5], font: ['caveat', 'kalam', 'patrick', 'architects', 'sans'][i % 5], size: [14, 16, 18][i % 3],
+  color: ['yellow', 'pink', 'mint', 'blue', 'orange'][i % 5], pinned: i === 1,
+})) }, null, 1);
+const noteLook = (page) => page.evaluate(() => [...document.querySelectorAll('.note')].map((el) => {
+  const t = el.querySelector('.n-text'), cs = getComputedStyle(t);
+  return { id: el.dataset.id, text: t.value, left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, z: el.style.zIndex, angle: el.style.getPropertyValue('--a'), transform: getComputedStyle(el).transform, color: el.dataset.c, font: el.dataset.f, family: cs.fontFamily, fs: cs.fontSize, visibility: cs.visibility };
+}));
+const minState = (page) => page.evaluate(() => {
+  const b = document.querySelector('#minNotes'), mini = b.querySelector('.mini');
+  return { label: b.textContent, icon: b.querySelector('svg path').getAttribute('d'), disabled: b.getAttribute('aria-disabled'), why: b.getAttribute('aria-description'), pressed: b.getAttribute('aria-pressed'),
+    hidden: getComputedStyle(document.querySelector('#notes')).visibility === 'hidden', papers: mini.children.length, miniShown: !mini.hidden && mini.offsetWidth > 0, miniWidth: mini.offsetWidth, miniAria: mini.getAttribute('aria-hidden') };
+});
+// points over the whole page that would land on a note
+const noteHits = (page) => page.evaluate(() => { let n = 0; for (let x = 4; x < innerWidth; x += 24) for (let y = 4; y < innerHeight; y += 24) if (document.elementFromPoint(x, y)?.closest('.note')) n++; return n; });
+const activeId = (page) => page.evaluate(() => document.activeElement.id);
+
+async function notesMinimise(scheme, lang, type = chromium, width = 1633, height = 930) {
+  const tag = `notes minimise ${type.name()} ${width}x${height} ${scheme} ${lang}`;
+  const b = type === chromium ? browser : await type.launch();
+  const ctx = await b.newContext({ viewport: { width, height }, colorScheme: scheme });
+  await asOrdinary(ctx);
+  await ctx.addInitScript((v) => { if (!localStorage.getItem('stampboard-notes')) localStorage.setItem('stampboard-notes', v); }, varied(5));
+  const page = await ctx.newPage();
+  const requests = [], logs = [];
+  page.on('request', (r) => requests.push(r.url() + (r.postData() || '')));
+  page.on('console', (m) => logs.push(m.text()));
+  const T = lang === 'tr'
+    ? { min: 'Notları küçült', restore: 'Notları büyüt', minimised: 'Notlar küçültüldü.', restored: 'Notlar büyütüldü.', none: 'Henüz not yok' }
+    : { min: 'Minimise notes', restore: 'Restore notes', minimised: 'Notes minimised.', restored: 'Notes restored.', none: 'No notes yet' };
+  const raw = () => page.evaluate(() => localStorage.getItem('stampboard-notes'));
+  const flag = () => page.evaluate(() => localStorage.getItem('stampboard-notes-min'));
+  const said = async () => (await page.textContent('#notesLive')).trim();
+  const rec = async (id) => JSON.parse(await raw()).notes.find((n) => n.id === id);
+  const gathered = () => page.waitForTimeout(700); // the smooth move ends
+  const places = (l) => l.map(({ id, left, top, angle }) => [id, left, top, angle]);
+  const press = () => page.click('#minNotes');
+  try {
+    await page.goto(`http://localhost:${port}/?lang=${lang}`);
+    await page.waitForSelector('#prList .entry');
+    await ready(page);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
+    const before = await noteLook(page), stored = await raw();
+    let st = await minState(page);
+    const minIcon = st.icon;
+    assert.deepEqual([st.label, st.disabled, st.hidden, st.papers, st.miniShown, st.pressed], [T.min, 'false', false, 0, false, null]);
+    assert.ok((await noteHits(page)) > 0, 'open notes are hit');
+    await page.screenshot({ path: path.join(shotDir, `minimise-open-${scheme}-${lang}-${type.name()}.png`) });
+
+    // Minimise: every note leaves the page, one small paper each in its colour, inside the button
+    await press();
+    st = await minState(page);
+    assert.deepEqual([st.label, st.hidden, st.papers, st.miniShown, st.miniAria, st.pressed], [T.restore, true, 5, true, 'true', null]);
+    assert.notEqual(st.icon, minIcon, 'the icon changes with the state');
+    assert.ok(st.miniWidth <= 72, `the papers stay small (${st.miniWidth})`);
+    assert.equal(await activeId(page), 'minNotes', 'focus is on the button, also where a click does not focus it');
+    assert.equal(await said(), T.minimised);
+    assert.equal(await noteHits(page), 0, 'no note covers the lists');
+    const colours = await page.evaluate(() => ({
+      papers: [...document.querySelectorAll('#minNotes .mini i')].map((p) => getComputedStyle(p).backgroundColor).sort(),
+      notes: [...document.querySelectorAll('.note')].map((el) => { const d = document.createElement('i'); d.style.background = 'var(--note)'; el.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; }).sort(),
+    }));
+    assert.deepEqual(colours.papers, colours.notes, 'each paper has the colour of a note');
+    assert.equal(new Set(colours.papers).size, 5);
+    assert.ok((await footH(page)) <= 18, `${tag}: footer one line (${await footH(page)})`);
+    await noFit(page, `${tag} minimised`);
+    assert.equal(await raw(), stored, 'minimising writes no note');
+    await page.screenshot({ path: path.join(shotDir, `minimise-min-${scheme}-${lang}-${type.name()}.png`) });
+    await page.locator('.foot').screenshot({ path: path.join(shotDir, `minimise-foot-${scheme}-${lang}-${type.name()}.png`) });
+
+    // Tab never lands in a hidden note
+    if (type === chromium) {
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => !!document.activeElement.closest('.notes')), false, `Tab ${i} stays out of the notes`);
+      }
+    }
+    // a click on the papers is a click on the button
+    await page.locator('#minNotes .mini').click();
+    assert.equal((await minState(page)).hidden, false);
+    await press();
+
+    // A reload keeps the minimised state
+    await page.reload();
+    await page.waitForSelector('.note', { state: 'attached' });
+    await ready(page);
+    await page.evaluate(() => document.fonts.ready);
+    st = await minState(page);
+    assert.deepEqual([st.label, st.hidden, st.papers], [T.restore, true, 5], 'still minimised after a reload');
+    assert.equal(await noteHits(page), 0);
+
+    // Enter restores: the same place, size, angle, order, text, colour and font
+    await page.focus('#minNotes');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    st = await minState(page);
+    assert.deepEqual([st.label, st.hidden, st.papers, st.miniShown], [T.min, false, 0, false]);
+    assert.deepEqual(await noteLook(page), before, 'every note is exactly as it was');
+    assert.equal(await raw(), stored, 'minimise, reload and restore leave the stored notes byte-identical');
+    assert.equal(await said(), T.restored);
+    assert.equal(await flag(), null);
+    // Space works too, and the open state also survives a reload
+    await page.keyboard.press('Space');
+    assert.equal((await minState(page)).hidden, true);
+    await page.keyboard.press('Space');
+    assert.equal((await minState(page)).hidden, false);
+    await page.reload();
+    await page.waitForSelector('.note');
+    await ready(page);
+    assert.equal((await minState(page)).hidden, false, 'still open after a reload');
+
+    // With the caret in a note, a mouse press moves focus to the button
+    await page.focus('.note[data-id="k4"] .n-text');
+    await press();
+    assert.equal(await activeId(page), 'minNotes');
+
+    // A new note while minimised shows all notes, caret in the new one
+    await page.click('#newNote');
+    assert.equal((await minState(page)).hidden, false);
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'n-text');
+    await page.keyboard.type('Sample note new');
+    assert.equal((await noteRects(page)).length, 6);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.waitForTimeout(600);
+
+    // Gather while minimised restores, then gathers; its Undo while minimised restores, then puts every note back
+    const spread = places(await noteLook(page));
+    await press();
+    await page.click('#gatherNotes');
+    await gathered();
+    assert.equal((await minState(page)).hidden, false, 'Gather restores first');
+    assert.notDeepEqual(places(await noteLook(page)), spread, 'then gathers');
+    await press();
+    assert.ok((await footH(page)) <= 18, `${tag}: footer one line with a status (${await footH(page)})`);
+    await page.click('#nStatus .n-undo');
+    await gathered();
+    assert.equal((await minState(page)).hidden, false, 'Undo restores first');
+    assert.deepEqual(places(await noteLook(page)), spread, 'then undoes the gather');
+    assert.equal(await activeId(page), 'gatherNotes');
+
+    // Undo of a delete while minimised
+    await page.locator('.note[data-id="k2"] .n-head').click({ button: 'right' });
+    await page.click('.n-menu [data-act="delete"]');
+    await press();
+    assert.equal((await minState(page)).papers, 5);
+    await page.click('#nStatus .n-undo');
+    assert.equal((await minState(page)).hidden, false, 'Undo restores first');
+    assert.equal((await noteRects(page)).length, 6);
+    assert.equal(await page.evaluate(() => document.activeElement.closest('.note')?.dataset.id), 'k2', 'the caret is in the note that came back');
+
+    // A press while placing a note ends placing and moves nothing
+    await page.locator('.note[data-id="k3"] .n-head').click({ button: 'right' });
+    await page.click('.n-menu [data-act="move"]');
+    const k3 = await rec('k3');
+    await press();
+    assert.equal(await page.evaluate(() => document.body.classList.contains('placing')), false);
+    assert.equal((await minState(page)).hidden, true);
+    assert.deepEqual(await rec('k3'), k3, 'the note did not move');
+
+    // The papers follow a change made in another tab; that tab's state is its own
+    const other = await ctx.newPage();
+    await other.goto(`http://localhost:${port}/?lang=${lang}`);
+    await ready(other);
+    await other.click('#newNote');
+    await other.keyboard.type('Sample note other tab');
+    await page.waitForFunction(() => document.querySelectorAll('#minNotes .mini i').length === 7);
+    assert.equal((await minState(page)).hidden, true);
+    await other.close();
+
+    assert.ok(requests.every((u) => !u.includes('Sample note')), 'no request carries note text');
+    assert.ok(logs.every((m) => !m.includes('Sample note')), 'no console line carries note text');
+
+    // With no notes the button is disabled, says why, and offers Minimise
+    await page.evaluate(() => localStorage.setItem('stampboard-notes', JSON.stringify({ v: 2, notes: [] })));
+    await page.reload();
+    await ready(page);
+    st = await minState(page);
+    assert.deepEqual([st.label, st.disabled, st.why, st.papers, st.miniShown], [T.min, 'true', T.none, 0, false]);
+    console.log(`ok   ${tag}`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${tag}: ${err.message}`);
+  } finally {
+    await ctx.close();
+    if (b !== browser) await b.close();
+  }
+}
+
+// The footer with 50 notes: one line on wide windows (checked at 1633 and 1920). On narrower ones it may wrap, sooner while
+// minimised or with the Gather status, and the controls stay inside it without widening the page; at 360 the page is already
+// wider than the window (the PR ledger), and the note controls add nothing to it.
+async function notesMinimiseWidth(width, height, lang) {
+  const tag = `notes minimise footer ${width}x${height} ${lang}`;
+  const ctx = await browser.newContext({ viewport: { width, height } });
+  await asOrdinary(ctx);
+  await ctx.addInitScript((v) => { if (!localStorage.getItem('stampboard-notes')) localStorage.setItem('stampboard-notes', v); }, varied(50));
+  const page = await ctx.newPage();
+  const fits = async (label) => {
+    const s = await page.evaluate(() => {
+      const main = document.querySelector('main').getBoundingClientRect(), foot = document.querySelector('.foot').getBoundingClientRect();
+      const out = [...document.querySelectorAll('.foot .nctl .fbtn')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.top < foot.top - 1 || r.bottom > foot.bottom + 1; });
+     
+      return { sw: document.documentElement.scrollWidth, iw: innerWidth, h: foot.height, below: foot.top >= main.bottom - 1, out: out.map((e) => e.id || e.className) };
+    });
+    if (width >= 1280) assert.equal(s.sw, s.iw, `${tag} ${label}: scrollWidth`);
+    assert.deepEqual(s.out, [], `${tag} ${label}: controls inside the footer`);
+    assert.ok(s.below, `${tag} ${label}: the footer is below the lists`);
+    if (width >= 1600) assert.ok(s.h <= 18, `${tag} ${label}: footer one line (${s.h})`);
+  };
+  try {
+    await page.goto(`http://localhost:${port}/?lang=${lang}`);
+    await page.waitForSelector('#prList .entry');
+    await page.waitForSelector('#minNotes[aria-disabled="false"]'); // New note stays disabled at 50
+    await page.evaluate(() => document.fonts.ready);
+    await fits('open');
+    const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    await page.click('#minNotes');
+    let st = await minState(page);
+    assert.deepEqual([st.hidden, st.papers], [true, 50]);
+    assert.ok(st.miniWidth <= 72, `the stack is capped (${st.miniWidth})`);
+    assert.equal(await noteHits(page), 0);
+    await fits('minimised');
+    await page.click('#gatherNotes');
+    await page.waitForTimeout(700); // the smooth move ends
+    await fits('gathered with status');
+    await page.click('#minNotes');
+    await fits('minimised with status');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), pageWidth, `${tag}: the note controls do not widen the page`);
+    await page.screenshot({ path: path.join(shotDir, `minimise-50-${width}-${lang}.png`), fullPage: width < 1280 });
+    console.log(`ok   ${tag}`);
+  } catch (err) {
+    failed++;
+    console.error(`FAIL ${tag}: ${err.message}`);
+  } finally {
+    await ctx.close();
+  }
+}
+
 // The --demo page uses an in-memory store: it shows no stored notes and never reads or writes the real key.
 async function notesDemo() {
   const ctx = await browser.newContext({ viewport: { width: 1633, height: 930 } });
@@ -529,6 +771,11 @@ async function notesDemo() {
     await page.waitForTimeout(600);
     await page.click('#gatherNotes');
     assert.equal((await noteRects(page)).length, 1, 'notes still work in memory');
+    await page.click('#minNotes');
+    assert.equal((await minState(page)).hidden, true, 'minimise works in memory');
+    await page.click('#minNotes');
+    assert.equal((await minState(page)).hidden, false);
+    await page.click('#minNotes'); // left minimised: the flag must not reach localStorage either
     const touched = await page.evaluate(() => window.__touched);
     assert.deepEqual(touched, [], 'the demo page never reads or writes stampboard-notes');
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('stampboard-notes')));
@@ -1124,6 +1371,9 @@ try {
   await notesRealism('light');
   await notesRealism('dark');
   await notesRealism('light', true);
+  for (const scheme of ['light', 'dark']) for (const lang of ['en', 'tr']) await notesMinimise(scheme, lang);
+  await notesMinimise('light', 'en', webkit);
+  for (const [w, h] of [[1280, 800], [1633, 930], [1920, 1080], [360, 800]]) for (const lang of ['en', 'tr']) await notesMinimiseWidth(w, h, lang);
   await notesDemo();
   await notesTwoPages();
   await notesCaret(chromium, 'chromium');
